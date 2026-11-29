@@ -717,15 +717,29 @@ func actionError(w http.ResponseWriter, err error) {
 	httpError(w, err.Error())
 }
 
-// normalizeLocal ":9500"/"9500" → "127.0.0.1:9500"；host:port 原样返回。
+// normalizeLocal 把监听地址转成浏览器可访问的本机地址。
+// ":9500"/"9500" → "127.0.0.1:9500"；通配监听 0.0.0.0 / [::] / :: 也转回环，
+// 否则用 -panel-addr 0.0.0.0:9500 启动时会打开 http://0.0.0.0:9500 触发
+// ERR_ADDRESS_INVALID（0.0.0.0 只能用于监听，不能当客户端目标）。
+// 具体网卡 IP / 主机名原样返回。
 func normalizeLocal(addr string) string {
-	switch {
-	case addr == "":
+	if addr == "" {
 		return "127.0.0.1"
-	case strings.HasPrefix(addr, ":"):
-		return "127.0.0.1" + addr
-	case !strings.Contains(addr, ":"):
-		return "127.0.0.1:" + addr
+	}
+	if strings.HasPrefix(addr, ":") {
+		return "127.0.0.1" + addr // ":9500"
+	}
+	if !strings.Contains(addr, ":") {
+		return "127.0.0.1:" + addr // "9500"
+	}
+	// host:port 形式：拆出 host 判断是否通配。
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	h := strings.Trim(host, "[]")
+	if h == "" || h == "0.0.0.0" || h == "::" {
+		return net.JoinHostPort("127.0.0.1", port)
 	}
 	return addr
 }
