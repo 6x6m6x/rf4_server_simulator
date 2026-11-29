@@ -198,6 +198,61 @@ export default async function cafe() {
         h('td', {}, btn('移除', () => removeBlacklist(b.level, b.fish_key, b.name_zh), 'ghost sm'))))
       : [h('tr', {}, h('td', { colspan: 4 }, empty(level ? '该水域暂无黑名单' : '请先选择水域')))]));
   }
+
+  // ---------- 巨物补贴黑名单（即时操作） ----------
+  const subSearchWrap = searchBox('输入巨物鱼种中文名或 key 搜索');
+  const subSearchInput = subSearchWrap.querySelector('input');
+  const subHits = h('div', { class: 'row', style: { flexWrap: 'wrap', marginTop: '10px' } });
+  const subBody = h('tbody');
+  let subFishHits = [];
+  const giantBlacklist = h('div', { class: 'stack' },
+    h('div', { class: 'row' }, h('div', { class: 'grow', style: { maxWidth: '360px' } }, subSearchWrap)),
+    subHits, h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+      h('thead', {}, h('tr', {}, h('th', { text: '鱼种 key' }), h('th', { text: '中文名' }), h('th', {}))), subBody)));
+
+  const runSubSearch = debounce(async (v) => {
+    const q = v.trim();
+    if (!q) { subFishHits = []; subHits.replaceChildren(); return; }
+    try {
+      const d = await api('/api/cafe/fish/search?q=' + encodeURIComponent(q));
+      subFishHits = d.items || [];
+      subHits.replaceChildren(...(subFishHits.length
+        ? subFishHits.map((f, i) => h('span', { class: 'pill alt', style: { cursor: 'pointer' }, onclick: () => addGiantBlacklist(i) },
+          f.name_zh, ' ', h('span', { class: 'muted small', text: f.fish_key })))
+        : [h('span', { class: 'muted small', text: '无匹配鱼种' })]));
+    } catch (e) { subHits.replaceChildren(h('span', { class: 'muted small', text: '搜索失败：' + errText(e) })); }
+  }, 180);
+  subSearchInput.addEventListener('input', (e) => runSubSearch(e.target.value));
+
+  async function addGiantBlacklist(idx) {
+    const f = subFishHits[idx];
+    if (!f) { toast('请先搜索并选择鱼种', 'bad'); return; }
+    try {
+      await post('/api/cafe/giant-subsidy-blacklist/add', { fish_key: f.fish_key, name_zh: f.name_zh });
+      toast('已加入巨物补贴黑名单，候选池正在重建');
+      subSearchInput.value = ''; subHits.replaceChildren(); subFishHits = [];
+      await refreshGiantBlacklist();
+    } catch (e) { toast(errText(e), 'bad'); }
+  }
+  async function removeGiantBlacklist(key, name) {
+    if (!(await confirmDialog({ title: '移出补贴黑名单', desc: `恢复「${name || key}」的巨物补贴？`, confirm: '移出', danger: true }))) return;
+    try { await post('/api/cafe/giant-subsidy-blacklist/remove', { fish_key: key }); toast('已移出'); await refreshGiantBlacklist(); }
+    catch (e) { toast(errText(e), 'bad'); }
+  }
+  async function refreshGiantBlacklist() {
+    const fresh = await api('/api/cafe/config');
+    cfg.giant_subsidy_blacklist = fresh.giant_subsidy_blacklist || [];
+    drawGiantBlacklist();
+  }
+  function drawGiantBlacklist() {
+    const rows = cfg.giant_subsidy_blacklist || [];
+    subBody.replaceChildren(...(rows.length
+      ? rows.map((b) => h('tr', {},
+        h('td', { class: 'mono', text: b.fish_key }), h('td', { text: b.name_zh }),
+        h('td', {}, btn('移出', () => removeGiantBlacklist(b.fish_key, b.name_zh), 'ghost sm'))))
+      : [h('tr', {}, h('td', { colspan: 3 }, empty('暂无巨物补贴黑名单', '搜索并加入后，该巨物进池但不给补贴')))]));
+  }
+  drawGiantBlacklist();
   drawBlacklist();
 
   // ---------- 候选池预览 ----------
@@ -258,5 +313,6 @@ export default async function cafe() {
     section({ title: '轮换周期', desc: '长期位固定、奖杯位固定、普通 / 达标位逐槽在范围内轮换。', body: periods }),
     section({ title: '槽位占比', desc: '奖杯位 / 长期位 / 普通达标位的数量，合计必须等于 10。', body: mix }),
     section({ title: '按水域黑名单', desc: '选水域后搜索鱼种并点击加入；黑名单里的鱼不会进入该水域候选池。', body: blacklist }),
+    section({ title: '巨物补贴黑名单', desc: '命中的巨物仍进候选池，但长期位不再给予重量级补贴（补贴为 0）。', body: giantBlacklist }),
     section({ title: '候选池预览', desc: '按水域查看当前候选订单，最多显示 300 条。', actions: h('div', { class: 'row' }, poolLevel, poolCount), body: poolTable }));
 }

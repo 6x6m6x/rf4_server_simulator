@@ -88,6 +88,45 @@ func (s *Server) handleCafeBlacklistRemove(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, map[string]any{"ok": true})
 }
 
+// handleCafeGiantSubsidyBlacklistAdd POST 添加一条巨物补贴黑名单（该巨物进池但不补贴）。
+func (s *Server) handleCafeGiantSubsidyBlacklistAdd(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		FishKey string `json:"fish_key"`
+		NameZH  string `json:"name_zh"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		httpError(w, 400, "参数错误")
+		return
+	}
+	b := store.CafeGiantSubsidyBlacklist{FishKey: strings.TrimSpace(req.FishKey), NameZH: strings.TrimSpace(req.NameZH)}
+	if err := s.db.CafeGiantSubsidyBlacklistAdd(r.Context(), b); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	_ = s.db.AuditLogWrite(r.Context(), adminOf(r), "cafe_giant_subsidy_blacklist_add", b.FishKey, b.NameZH)
+	s.pushCafeReload(r)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// handleCafeGiantSubsidyBlacklistRemove POST 删除一条巨物补贴黑名单。
+func (s *Server) handleCafeGiantSubsidyBlacklistRemove(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		FishKey string `json:"fish_key"`
+	}
+	if err := readJSON(r, &req); err != nil || strings.TrimSpace(req.FishKey) == "" {
+		httpError(w, 400, "参数错误")
+		return
+	}
+	key := strings.TrimSpace(req.FishKey)
+	if err := s.db.CafeGiantSubsidyBlacklistRemove(r.Context(), key); err != nil {
+		httpError(w, 500, err.Error())
+		return
+	}
+	_ = s.db.AuditLogWrite(r.Context(), adminOf(r), "cafe_giant_subsidy_blacklist_remove", key, "")
+	s.pushCafeReload(r)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
 // handleCafeFishSearch GET 按中文名/鱼种 key 模糊搜索可钓鱼种，供黑名单添加窗口自动补全。
 func (s *Server) handleCafeFishSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")

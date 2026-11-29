@@ -261,6 +261,11 @@ func buildPoolForLevel(ctx context.Context, db *store.DB, level, loc string, cfg
 	}
 	// 白名单取自静态文件（rare/giant 分类），后台不再维护。
 	whitelist := cafeWhitelistMap()
+	// 巨物补贴黑名单：命中的巨物仍进池，但长期位不再给重量级补贴。
+	subsidyBlocked, err := db.CafeGiantSubsidyBlacklistSet(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// 黑名单按水域排除：命中的鱼种不进入本水域候选池。
 	blacklist, err := db.CafeBlacklistByLevel(ctx, level)
 	if err != nil {
@@ -386,7 +391,7 @@ func buildPoolForLevel(ctx context.Context, db *store.DB, level, loc string, cfg
 			band := bands[cafeBountyBandKey(kind, pf.isRare)]
 			gold := bountyInBand(band.LoCents, band.HiCents, rarityT(pf.rarity, pf.isRare))
 			var subsidy int64
-			if pf.isGiant && kind == "longterm" {
+			if pf.isGiant && kind == "longterm" && !subsidyBlocked[pf.FishKey] {
 				subsidy = giantSubsidyFor(pf.BlueG, cfg.Subsidies, pf.rarity)
 			}
 			gold += subsidy

@@ -155,6 +155,8 @@ func NewServer(cfg config.Admin, db *store.DB, log logger, webFS fs.FS) *Server 
 	mux.HandleFunc("GET /api/cafe/fish/search", auth(s.handleCafeFishSearch))
 	mux.HandleFunc("POST /api/cafe/blacklist/add", auth(s.handleCafeBlacklistAdd))
 	mux.HandleFunc("POST /api/cafe/blacklist/remove", auth(s.handleCafeBlacklistRemove))
+	mux.HandleFunc("POST /api/cafe/giant-subsidy-blacklist/add", auth(s.handleCafeGiantSubsidyBlacklistAdd))
+	mux.HandleFunc("POST /api/cafe/giant-subsidy-blacklist/remove", auth(s.handleCafeGiantSubsidyBlacklistRemove))
 	mux.HandleFunc("POST /api/cafe/slot-mix", auth(s.handleCafeSlotMixSet))
 	mux.HandleFunc("POST /api/cafe/subsidy", auth(s.handleCafeSubsidySet))
 	mux.HandleFunc("POST /api/cafe/quantity", auth(s.handleCafeQuantitySet))

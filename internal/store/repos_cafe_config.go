@@ -63,6 +63,12 @@ type CafeBlacklist struct {
 	NameZH  string `json:"name_zh"`
 }
 
+// CafeGiantSubsidyBlacklist 一条巨物补贴黑名单：命中的巨物仍进候选池，但不给重量级补贴。
+type CafeGiantSubsidyBlacklist struct {
+	FishKey string `json:"fish_key"`
+	NameZH  string `json:"name_zh"`
+}
+
 // CafeBountyConfig 后台可维护的全部悬赏配置。
 // Fish 仍保留字段以兼容既有读取，但白名单已固化到 gameserver 静态文件，后台不再维护。
 type CafeBountyConfig struct {
@@ -73,6 +79,8 @@ type CafeBountyConfig struct {
 	Periods    []CafeSlotPeriod    `json:"periods"`
 	SlotMix    []CafeSlotMix       `json:"slot_mix"`
 	Blacklist  []CafeBlacklist     `json:"blacklist"`
+	// 巨物补贴黑名单：命中的巨物进池但不给补贴。
+	GiantSubsidyBlacklist []CafeGiantSubsidyBlacklist `json:"giant_subsidy_blacklist"`
 }
 
 // CafeFishSearchResult 后台按中文名/鱼种 key 模糊搜索鱼种的返回项。
@@ -207,6 +215,9 @@ func (d *DB) CafeBountyConfig(ctx context.Context) (CafeBountyConfig, error) {
 		return cfg, err
 	}
 	if cfg.Blacklist, err = d.CafeBlacklistAll(ctx); err != nil {
+		return cfg, err
+	}
+	if cfg.GiantSubsidyBlacklist, err = d.CafeGiantSubsidyBlacklistAll(ctx); err != nil {
 		return cfg, err
 	}
 	return cfg, nil
@@ -361,6 +372,59 @@ func (d *DB) CafeBlacklistAdd(ctx context.Context, b CafeBlacklist) error {
 // CafeBlacklistRemove 删除一条按水域的黑名单。
 func (d *DB) CafeBlacklistRemove(ctx context.Context, level, fishKey string) error {
 	_, err := d.SQL.ExecContext(ctx, `DELETE FROM cafe_bounty_blacklist WHERE level=? AND fish_key=?`, level, fishKey)
+	return err
+}
+
+// CafeGiantSubsidyBlacklistAll 读取全部巨物补贴黑名单（按 fish_key 排序）。
+func (d *DB) CafeGiantSubsidyBlacklistAll(ctx context.Context) ([]CafeGiantSubsidyBlacklist, error) {
+	rows, err := d.SQL.QueryContext(ctx, `SELECT fish_key,name_zh FROM cafe_giant_subsidy_blacklist ORDER BY fish_key`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []CafeGiantSubsidyBlacklist{}
+	for rows.Next() {
+		var b CafeGiantSubsidyBlacklist
+		if err := rows.Scan(&b.FishKey, &b.NameZH); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// CafeGiantSubsidyBlacklistSet 返回巨物补贴黑名单的 fish_key 集合（供判鱼时 O(1) 查）。
+func (d *DB) CafeGiantSubsidyBlacklistSet(ctx context.Context) (map[string]bool, error) {
+	rows, err := d.SQL.QueryContext(ctx, `SELECT fish_key FROM cafe_giant_subsidy_blacklist`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	set := map[string]bool{}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		set[k] = true
+	}
+	return set, rows.Err()
+}
+
+// CafeGiantSubsidyBlacklistAdd 加入一条巨物补贴黑名单（upsert）。
+func (d *DB) CafeGiantSubsidyBlacklistAdd(ctx context.Context, b CafeGiantSubsidyBlacklist) error {
+	if b.FishKey == "" {
+		return ErrCafeOrderInvalid
+	}
+	_, err := d.SQL.ExecContext(ctx, `INSERT INTO cafe_giant_subsidy_blacklist(fish_key,name_zh)
+		VALUES(?,?) ON CONFLICT(fish_key) DO UPDATE SET name_zh=excluded.name_zh`,
+		b.FishKey, b.NameZH)
+	return err
+}
+
+// CafeGiantSubsidyBlacklistRemove 删除一条巨物补贴黑名单。
+func (d *DB) CafeGiantSubsidyBlacklistRemove(ctx context.Context, fishKey string) error {
+	_, err := d.SQL.ExecContext(ctx, `DELETE FROM cafe_giant_subsidy_blacklist WHERE fish_key=?`, fishKey)
 	return err
 }
 

@@ -93,6 +93,7 @@ func main() {
 	adminUser := flag.String("admin-user", "", "初始管理员用户名（默认取配置 admin.username）")
 	adminPass := flag.String("admin-pass", "", "初始管理员密码（默认取配置 admin.password）")
 	staticDB := flag.String("static-db", "", "静态配置库路径（默认取 sqlite.static_path）")
+	noBrowser := flag.Bool("no-browser", false, "启动时不自动打开浏览器（无头/远程管理场景）；托盘菜单仍可手动打开")
 	flag.Parse()
 
 	// ---- 工作目录解析：依次在 CWD、exe 目录和 exe 上级目录寻找 config.yaml。
@@ -169,8 +170,10 @@ func main() {
 	app.panelURL = "http://" + normalizeLocal(ln.Addr().String())
 	go func() { _ = http.Serve(ln, app.withRemoteAuth(mux)) }()
 	go app.runUpdateChecks()
-	// 启动即用默认浏览器打开统一控制中心
-	openBrowser(app.panelURL)
+	// 启动即用默认浏览器打开统一控制中心；无头/远程场景用 -no-browser 跳过。
+	if !*noBrowser {
+		openBrowser(app.panelURL)
+	}
 
 	// ---- 首次初始化（幂等）----
 	if seed.NeedsSeed(cfg, *staticDB) {
