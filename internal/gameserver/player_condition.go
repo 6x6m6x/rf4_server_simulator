@@ -588,29 +588,36 @@ func (s *Server) heldRodGUID(uid int64) string {
 //
 // 判定与写入共用这一个函数：只有它真的让某条状态变化，这次使用才算有效，
 // 避免扣掉物品而状态条没有任何可见变化。
-func consumableRestoreTarget(cur store.PlayerCondition, kind string, p conditionParams) store.PlayerCondition {
+func consumableRestoreTarget(cur store.PlayerCondition, kind string, p conditionParams, override float64) store.PlayerCondition {
 	next := cur
+	// override>0 表示后台为该物品单独配置了恢复量，覆盖 tunables 全局标定值。
+	pick := func(base float64) float64 {
+		if override > 0 {
+			return override
+		}
+		return base
+	}
 	switch kind {
 	case "coffee":
-		next.Primary = clampFloat(next.Primary+p.CoffeeEnergyRestore, 0, p.EnergyMax)
+		next.Primary = clampFloat(next.Primary+pick(p.CoffeeEnergyRestore), 0, p.EnergyMax)
 	case "tea":
-		next.Comfort = clampFloat(next.Comfort+p.TeaComfortRestore, 0, 1)
+		next.Comfort = clampFloat(next.Comfort+pick(p.TeaComfortRestore), 0, 1)
 	case "cocoa":
-		next.Secondary = clampFloat(next.Secondary+p.CocoaHungerRestore, 0, 1)
-		next.Primary = clampFloat(next.Primary+p.CocoaEnergyRestore, 0, p.EnergyMax)
+		next.Secondary = clampFloat(next.Secondary+pick(p.CocoaHungerRestore), 0, 1)
+		next.Primary = clampFloat(next.Primary+pick(p.CocoaEnergyRestore), 0, p.EnergyMax)
 	case "medicine":
 		// 健康是 f4 的反向刻度：治疗后 f4 下降（HUD 的 1-f4 回升）。
-		next.LuckPenalty = clampFloat(next.LuckPenalty-p.MedicineHealthRestore, 0, 1)
+		next.LuckPenalty = clampFloat(next.LuckPenalty-pick(p.MedicineHealthRestore), 0, 1)
 	default: // "food"
-		next.Secondary = clampFloat(next.Secondary+p.FoodHungerRestore, 0, 1)
+		next.Secondary = clampFloat(next.Secondary+pick(p.FoodHungerRestore), 0, 1)
 	}
 	return next
 }
 
 // consumableRestoreChanges 判断该分类在当前状态下是否真的能推动状态条。
 // 阈值复用写回判定阈值，低于它的变化玩家看不出来，按"没生效"处理。
-func consumableRestoreChanges(cur store.PlayerCondition, kind string, p conditionParams) bool {
-	next := consumableRestoreTarget(cur, kind, p)
+func consumableRestoreChanges(cur store.PlayerCondition, kind string, p conditionParams, override float64) bool {
+	next := consumableRestoreTarget(cur, kind, p, override)
 	return math.Abs(next.Primary-cur.Primary) > conditionWriteBackDelta ||
 		math.Abs(next.Secondary-cur.Secondary) > conditionWriteBackDelta ||
 		math.Abs(next.Comfort-cur.Comfort) > conditionWriteBackDelta ||
@@ -619,12 +626,12 @@ func consumableRestoreChanges(cur store.PlayerCondition, kind string, p conditio
 
 // applyConsumableRestoreTx 在经济事务内应用食品/热饮的即时状态恢复。
 // 计算口径与 consumableRestoreChanges 共用 consumableRestoreTarget。
-func applyConsumableRestoreTx(ctx context.Context, tx *sql.Tx, uid int64, kind string, p conditionParams, now time.Time) error {
+func applyConsumableRestoreTx(ctx context.Context, tx *sql.Tx, uid int64, kind string, p conditionParams, override float64, now time.Time) error {
 	cur, err := store.EnsurePlayerConditionTx(ctx, tx, uid)
 	if err != nil {
 		return err
 	}
-	next := consumableRestoreTarget(*cur, kind, p)
+	next := consumableRestoreTarget(*cur, kind, p, override)
 	next.UpdatedTS = float64(now.Unix())
 	return store.UpsertPlayerConditionTx(ctx, tx, next)
 }

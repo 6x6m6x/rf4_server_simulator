@@ -24,6 +24,8 @@ var PlayerTables = []string{
 	"fishing_state", "item_damage_log", "membership_order", "reel_performance", "cafe_order", "cafe_order_completion",
 	"player_condition", "campfire_state", "happy_hour_state",
 	"drink_bonus_clock", "drink_bonus_effect", "trip_state", "trip_grant",
+	// 消耗品触发的临时效果（鱼口/奖杯）随玩家吃喝与过期变化，属玩家数据。
+	"consumable_effect_buff",
 	// 窝料账本随玩家投放/咬口/衰减变化，必须进玩家存档与备份；
 	// groundbait_recipe 记的是每袋自制窝料实例的用料，丢了就等于把配方忘了。
 	"groundbait_deposit", "groundbait_clock", "groundbait_recipe", "fish_hunt_state",
@@ -44,6 +46,8 @@ var RuntimeTables = []string{
 	"cafe_bounty_band", "cafe_bounty_fish", "cafe_giant_subsidy", "cafe_bounty_pool",
 	"cafe_order_quantity", "cafe_slot_period", "cafe_bounty_blacklist", "cafe_slot_mix",
 	"cafe_giant_subsidy_blacklist",
+	// 消耗品效果配置：运营数据，后台可改，不属于玩家存档。
+	"consumable_effect_config",
 	// rf4records 官方周纪录捕获表：tools/fetch_rf4records.py（外部证据管道）写入，
 	// 运营数据，非静态资料也非玩家存档。
 	"rf4records_catch", "mail_templates",

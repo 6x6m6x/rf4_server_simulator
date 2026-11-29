@@ -643,6 +643,23 @@ func (s *Server) biteProbabilityForLoc(loc string) float64 {
 	return p
 }
 
+// biteProbabilityForPlayer 在 biteProbabilityForLoc 基础上叠加玩家消耗品鱼口加成。
+// 只有真实咬钩判定（onRodBiteTimerTicket）走这里；后台查询对账仍用 loc 版，
+// 避免把玩家临时加成算进理论概率。
+func (s *Server) biteProbabilityForPlayer(loc string, uid int64) float64 {
+	p := s.biteProbabilityForLoc(loc)
+	if p <= 0 {
+		return p
+	}
+	if b := s.activeConsumableBonus(uid, "bite"); b > 0 {
+		p *= 1 + b
+	}
+	if p > 1 {
+		p = 1
+	}
+	return p
+}
+
 // ensureTunablesLocked 刷新运行参数缓存，同时保留原始字符串与非数值参数。
 // 调用方必须持有 s.tunMu。
 func (s *Server) ensureTunablesLocked() {
@@ -1262,6 +1279,11 @@ func (s *Server) rollFish(loc string, bait string) *RolledFish {
 func (s *Server) rollFishForRig(ctx context.Context, uid int64, gearGUID, loc, bait string, bonus fishingSkillBonus, contexts ...fishRollContext) *RolledFish {
 	c := rollContext(contexts)
 	c.loc, c.skill, c.uid = loc, bonus, uid
+	// 消耗品自定义效果：奖杯率加成叠加到 TrophyLuck（作用于 applyRollTrophyLuck
+	// 与鱼猎 readiness 的 k 值）。无 buff 时返回 0，行为与原来完全一致。
+	if tb := s.activeConsumableBonus(uid, "trophy"); tb > 0 {
+		c.skill.TrophyLuck += tb
+	}
 	c.forRig = s.tunableF("fish_bait_rules_enabled", 0) == 1 || s.tunableF("fish_weather_enabled", 0) == 1 || c.happyBite > 0
 	c.rigType = s.rigTypeForWrite(ctx, gearGUID)
 	if s.DB != nil && gearGUID != "" {
@@ -3340,7 +3362,7 @@ func (s *Server) onRodBiteTimerTicket(uid int64, st *FishState, ticket fishingTi
 	if !hasGroundPos {
 		groundX, groundZ, hasGroundPos = st.PosX, st.PosZ, st.HasPos
 	}
-	probability := s.biteProbabilityForLoc(st.Loc)
+	probability := s.biteProbabilityForPlayer(st.Loc, uid)
 	// 海钓水层影响开启时，海钓模式整杆开口率取实时海钓水层，并按钩位/饵数
 	// 分摊：刚入水约 0.05、贴底约 0.93，越接近目标水层鱼口越高；关闭开关
 	// 或非海钓返回原概率。

@@ -6,7 +6,7 @@ import { translateDom, startLangObserver } from './i18n.js'; // i18n：移植自
 const NAV = [
   { group: null, items: [['dashboard', '总览', 'home']] },
   { group: '玩家', items: [['players', '玩家', 'users'], ['levelxp', '升级经验', 'sliders'], ['mail', '发邮件', 'mail']] },
-  { group: '钓鱼玩法', items: [['rules', '玩法规则', 'rules'], ['weather', '天气调节', 'sun'], ['waters', '水域与鱼种', 'water'], ['bait', '鱼饵偏好', 'bait'], ['hooks', '鱼钩', 'hook'], ['tuning', '数值调整', 'sliders']] },
+  { group: '钓鱼玩法', items: [['rules', '玩法规则', 'rules'], ['weather', '天气调节', 'sun'], ['waters', '水域与鱼种', 'water'], ['bait', '鱼饵偏好', 'bait'], ['hooks', '鱼钩', 'hook'], ['tuning', '数值调整', 'sliders'], ['consumable', '消耗品效果', 'coffee']] },
   { group: '经济', items: [['shop', '商店', 'store'], ['cafe', '咖啡厅订单', 'coffee']] },
   { group: '系统', items: [['audit', '操作记录', 'list'], ['changelog', '更新日志', 'doc'], ['about', '关于', 'info']] },
 ];
@@ -21,6 +21,7 @@ const PAGES = {
   bait: () => import('./pages/bait.js'),
   hooks: () => import('./pages/hooks.js'),
   tuning: () => import('./pages/tuning.js'),
+  consumable: () => import('./pages/consumable.js'),
   shop: () => import('./pages/shop.js'),
   cafe: () => import('./pages/cafe.js'),
   audit: () => import('./pages/audit.js'),

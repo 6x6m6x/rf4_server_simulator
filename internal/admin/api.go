@@ -155,6 +155,10 @@ func NewServer(cfg config.Admin, db *store.DB, log logger, webFS fs.FS) *Server 
 	mux.HandleFunc("GET /api/cafe/fish/search", auth(s.handleCafeFishSearch))
 	mux.HandleFunc("POST /api/cafe/blacklist/add", auth(s.handleCafeBlacklistAdd))
 	mux.HandleFunc("POST /api/cafe/blacklist/remove", auth(s.handleCafeBlacklistRemove))
+	// 消耗品效果编辑（酒类/饮料/食品 + 自定义鱼口/奖杯效果）。
+	mux.HandleFunc("GET /api/consumable/effects", auth(s.handleConsumableEffectList))
+	mux.HandleFunc("PUT /api/consumable/effects", auth(s.handleConsumableEffectSave))
+	mux.HandleFunc("DELETE /api/consumable/effects", auth(s.handleConsumableEffectReset))
 	mux.HandleFunc("POST /api/cafe/giant-subsidy-blacklist/add", auth(s.handleCafeGiantSubsidyBlacklistAdd))
 	mux.HandleFunc("POST /api/cafe/giant-subsidy-blacklist/remove", auth(s.handleCafeGiantSubsidyBlacklistRemove))
 	mux.HandleFunc("POST /api/cafe/slot-mix", auth(s.handleCafeSlotMixSet))

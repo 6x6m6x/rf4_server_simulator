@@ -1084,6 +1084,10 @@ func (s *Server) execAdminCmd(cmd *AdminCommand) {
 		// 后台保存升级经验后：热更新曲线（等级/经验重算在下一次结算生效）。
 		s.LoadLevelXPConfig(context.Background())
 		s.log.Info("管理指令：升级经验曲线已刷新")
+	case "reload_consumable_effects":
+		// 后台保存消耗品效果后：热更新（下一次吃喝/判鱼生效）。
+		s.LoadConsumableEffects(context.Background())
+		s.log.Info("管理指令：消耗品效果配置已刷新")
 	case "reload_tunables":
 		s.tunMu.Lock()
 		s.tunCache = nil // 强制下次读取刷新

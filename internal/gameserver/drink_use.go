@@ -115,10 +115,12 @@ func (s *Server) useAlcoholDrink(ctx *Ctx) ([]byte, bool) {
 	if err != nil {
 		return failed(err)
 	}
-	rule, isDrink := drinkRuleForItem(def.ItemID)
-	restoreKind, isConsumable := "", false
+	// 后台配置优先：未配置的物品回退内置硬编码，空表即原有行为不变。
+	effectCfg, hasEffectCfg := consumableEffectForItem(def.ItemID)
+	rule, isDrink := consumableEffectRule(def.ItemID)
+	restoreKind, restoreOverride, isConsumable := "", 0.0, false
 	if !isDrink {
-		restoreKind, isConsumable = consumableRestoreForItem(def.ItemID)
+		restoreKind, restoreOverride, isConsumable = consumableEffectRestore(def.ItemID)
 		// 状态机总开关关闭时食品/热饮维持旧行为（落回通用 handler，不扣不恢复）。
 		if isConsumable && !cond.Enabled {
 			isConsumable = false
@@ -159,7 +161,7 @@ func (s *Server) useAlcoholDrink(ctx *Ctx) ([]byte, bool) {
 		if err != nil {
 			return failed(err)
 		}
-		if ok && !consumableRestoreChanges(cur, restoreKind, cond) {
+		if ok && !consumableRestoreChanges(cur, restoreKind, cond, restoreOverride) {
 			// 该消耗品推不动它负责的状态条：扣物只会白白损失一份物品。
 			// 主食类（食品、以及以饱食为主的可可）在饱食度已满时仍回官服结果码 55
 			// 显示「已吃饱」（satiety-full-reject 的既有语义）；其余
@@ -190,7 +192,13 @@ func (s *Server) useAlcoholDrink(ctx *Ctx) ([]byte, bool) {
 	}
 	if isConsumable {
 		// 消耗品恢复：与扣物同事务，失败整体回滚。
-		if err := applyConsumableRestoreTx(cctx, tx, uid, restoreKind, cond, time.Now()); err != nil {
+		if err := applyConsumableRestoreTx(cctx, tx, uid, restoreKind, cond, restoreOverride, time.Now()); err != nil {
+			return failed(err)
+		}
+	}
+	if hasEffectCfg {
+		// 自定义效果（鱼口/奖杯）：同样与扣物同事务，失败回滚。
+		if err := applyConsumableBuffsTx(cctx, tx, uid, effectCfg, time.Now()); err != nil {
 			return failed(err)
 		}
 	}
