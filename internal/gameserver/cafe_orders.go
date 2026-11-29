@@ -90,8 +90,18 @@ func cafeLevelByNameFragment(frag string) string {
 	return keys[0]
 }
 
-// cafeTemplates 优先从预生成候选池产出订单；池未生成时回退旧逻辑，保证迁移期可用。
+// cafeTemplates 优先从预生成候选池产出订单（我方金币梯度定价 + 按水域黑名单过滤）；
+// 池未生成时才回退旧逻辑，保证迁移期可用。
+// 注意：calibratedCafeTemplates 是上游价格逻辑（无黑名单、另一套定价），
+// 我方定稿要求候选池优先，禁止直接改回只调它，否则黑名单失效、价格异常。
 func (s *Server) cafeTemplates(ctx context.Context, level string, now int64) ([]store.CafeOrderTemplate, error) {
+	tpls, err := s.cafeTemplatesFromPool(ctx, level, now)
+	if err != nil {
+		return nil, err
+	}
+	if len(tpls) > 0 {
+		return tpls, nil
+	}
 	return s.calibratedCafeTemplates(ctx, level, now)
 }
 

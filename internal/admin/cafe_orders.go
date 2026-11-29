@@ -210,7 +210,16 @@ func (s *Server) handleCafePool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	levels, _ := s.db.CafePoolLevels(r.Context())
-	writeJSON(w, map[string]any{"rows": rows, "levels": levels})
+	// 地图名用官方中文译名（与 weather/waters 同源），前端只做显示，值仍为 level key。
+	levelNames := make(map[string]string, len(levels))
+	for _, lv := range levels {
+		if name, ok := weatherMapNames[lv]; ok {
+			levelNames[lv] = name
+		} else {
+			levelNames[lv] = lv
+		}
+	}
+	writeJSON(w, map[string]any{"rows": rows, "levels": levels, "levelNames": levelNames})
 }
 
 // handleCafePoolRegenerate POST 通知 gameserver 重建候选池（异步，通过共享队列）。

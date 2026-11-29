@@ -24,6 +24,9 @@ const hours = (seconds) => String(Number(seconds || 0) / 3600);
 export default async function cafe() {
   const [cfg, poolInfo] = await Promise.all([api('/api/cafe/config'), api('/api/cafe/pool')]);
   const levels = poolInfo.levels || [];
+  const levelNames = poolInfo.levelNames || {};
+  // 地图名用官方中文译名显示，值仍为 level key（不影响黑名单/候选池查询）。
+  const levelName = (key) => levelNames[key] || key;
   let fishHits = [];
 
   const form = new Form();
@@ -74,11 +77,12 @@ export default async function cafe() {
         if (!Number.isFinite(minS) || !Number.isFinite(maxS) || minS <= 0 || maxS < minS) throw new Error('轮换周期无效');
         await post('/api/cafe/period', { kind, min_seconds: minS, max_seconds: maxS });
       }
-      // 槽位占比：三类合计必须 10
+      // 槽位占比：三类是一个整体事务，后端要求三类同时提交且合计为 10。
+      // 必须读取三类当前值（不能只取改动的字段），否则只改一类时另两类缺失=0、合计≠10 导致保存失败。
       const mixKeys = by('mix|');
       if (mixKeys.length) {
         const counts = {};
-        for (const k of mixKeys) counts[k.slice(4)] = parseInt(values[k], 10) || 0;
+        for (const [kind] of MIX_LABELS) counts[kind] = parseInt(form.value('mix|' + kind), 10) || 0;
         if (counts.trophy + counts.longterm + counts.normal !== 10) throw new Error('三类槽位数量合计必须为 10');
         await post('/api/cafe/slot-mix', counts);
       }
@@ -140,7 +144,7 @@ export default async function cafe() {
 
   // ---------- 按水域黑名单（即时操作） ----------
   const blLevel = h('select', { class: 'select', onchange: () => drawBlacklist() },
-    h('option', { value: '', text: '请选择水域' }), ...levels.map((l) => h('option', { value: l, text: l })));
+    h('option', { value: '', text: '请选择水域' }), ...levels.map((l) => h('option', { value: l, text: levelName(l) })));
   const blSearchWrap = searchBox('输入鱼种中文名或 key 搜索');
   const blSearchInput = blSearchWrap.querySelector('input');
   const blHits = h('div', { class: 'row', style: { flexWrap: 'wrap', marginTop: '10px' } });
@@ -176,7 +180,7 @@ export default async function cafe() {
     } catch (e) { toast(errText(e), 'bad'); }
   }
   async function removeBlacklist(level, key, name) {
-    if (!(await confirmDialog({ title: '移除黑名单', desc: `从「${level}」移除「${name || key}」？`, confirm: '移除', danger: true }))) return;
+    if (!(await confirmDialog({ title: '移除黑名单', desc: `从「${levelName(level)}」移除「${name || key}」？`, confirm: '移除', danger: true }))) return;
     try { await post('/api/cafe/blacklist/remove', { level, fish_key: key }); toast('已移除'); await refreshBlacklist(); }
     catch (e) { toast(errText(e), 'bad'); }
   }
@@ -190,7 +194,7 @@ export default async function cafe() {
     const rows = (cfg.blacklist || []).filter((b) => b.level === level);
     blBody.replaceChildren(...(rows.length
       ? rows.map((b) => h('tr', {},
-        h('td', { text: b.level }), h('td', { class: 'mono', text: b.fish_key }), h('td', { text: b.name_zh }),
+        h('td', { text: levelName(b.level) }), h('td', { class: 'mono', text: b.fish_key }), h('td', { text: b.name_zh }),
         h('td', {}, btn('移除', () => removeBlacklist(b.level, b.fish_key, b.name_zh), 'ghost sm'))))
       : [h('tr', {}, h('td', { colspan: 4 }, empty(level ? '该水域暂无黑名单' : '请先选择水域')))]));
   }
@@ -198,7 +202,7 @@ export default async function cafe() {
 
   // ---------- 候选池预览 ----------
   const poolLevel = h('select', { class: 'select', style: { width: '200px' }, onchange: () => loadPool() },
-    h('option', { value: '', text: '全部水域' }), ...levels.map((l) => h('option', { value: l, text: l })));
+    h('option', { value: '', text: '全部水域' }), ...levels.map((l) => h('option', { value: l, text: levelName(l) })));
   const poolCount = h('span', { class: 'muted small' });
   const poolBody = h('tbody');
   const poolTable = h('div', { class: 'table-wrap', style: { maxHeight: 'calc(100vh - 300px)' } },
@@ -214,7 +218,7 @@ export default async function cafe() {
       poolCount.textContent = `${rows.length} 条候选`;
       poolBody.replaceChildren(...(rows.length
         ? rows.slice(0, 300).map((r) => h('tr', {},
-          h('td', { text: r.level }), h('td', { text: r.slot }),
+          h('td', { text: levelName(r.level) }), h('td', { text: r.slot }),
           h('td', {}, h('div', {}, h('b', { text: r.name_zh || '' }), h('div', { class: 'sub mono', text: r.species }))),
           h('td', {}, badge(r.grade || '', r.grade === 'super' ? 'accent' : r.grade === 'trophy' ? 'warn' : '')),
           h('td', { class: 'num', text: String(r.weight_g) }), h('td', { class: 'num', text: String(r.quantity || 1) }),
