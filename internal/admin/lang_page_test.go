@@ -57,19 +57,6 @@ func readIndexHTML(t *testing.T) []byte {
 	return raw
 }
 
-func navBlock(t *testing.T, page string) string {
-	t.Helper()
-	start := strings.Index(page, `<nav id="lang-switch"`)
-	if start < 0 {
-		t.Fatal("页面壳里没有 lang-switch 控件")
-	}
-	end := strings.Index(page[start:], "</nav>")
-	if end < 0 {
-		t.Fatal("lang-switch 控件没有闭合")
-	}
-	return page[start : start+end+len("</nav>")]
-}
-
 // 页面壳按语言改写：<html lang>、<title>、window.__LANG__、切换控件。
 func TestRenderIndexShellByLang(t *testing.T) {
 	raw := readIndexHTML(t)
@@ -84,13 +71,9 @@ func TestRenderIndexShellByLang(t *testing.T) {
 	if !strings.Contains(zh, `window.__LANG__="zh";`) {
 		t.Fatal("zh 页面壳缺少 window.__LANG__=\"zh\"")
 	}
-	zhNav := navBlock(t, zh)
-	if !strings.Contains(zhNav, `aria-current="true">中文</a>`) {
-		t.Fatalf("zh 切换控件应把中文标为当前语言，实际：%s", zhNav)
-	}
-	// zh 页的 aria-label 与修复前一致（中文页不出现英文译名以外的改动）。
-	if !strings.Contains(zhNav, `aria-label="语言 / Language"`) {
-		t.Fatalf("zh 切换控件的 aria-label 应与修复前一致，实际：%s", zhNav)
+	// 管理后台页面壳不注入语言切换控件（控件只保留在启动器面板顶栏右上角）。
+	if strings.Contains(zh, `id="lang-switch"`) {
+		t.Fatal("管理后台页面壳不应注入 lang-switch 控件")
 	}
 
 	en := string(renderIndex(raw, "en"))
@@ -103,19 +86,8 @@ func TestRenderIndexShellByLang(t *testing.T) {
 	if !strings.Contains(en, `window.__LANG__="en";`) {
 		t.Fatal("en 页面壳缺少 window.__LANG__=\"en\"")
 	}
-	nav := navBlock(t, en)
-	if !strings.Contains(nav, `aria-current="true">EN</a>`) {
-		t.Fatalf("en 切换控件应把 EN 标为当前语言，实际：%s", nav)
-	}
-	if strings.Contains(nav, "中文") {
-		t.Fatalf("en 切换控件不应出现中文，实际：%s", nav)
-	}
-	// 用户看得见的字里零 CJK：切换控件整体（含 aria-label）不允许中文。
-	if !strings.Contains(nav, `aria-label="Language"`) {
-		t.Fatalf("en 切换控件的 aria-label 应为英文，实际：%s", nav)
-	}
-	if cjkRE.MatchString(nav) {
-		t.Fatalf("en 切换控件仍含 CJK，实际：%s", nav)
+	if strings.Contains(en, `id="lang-switch"`) {
+		t.Fatal("管理后台页面壳不应注入 lang-switch 控件")
 	}
 	if cjkRE.MatchString(strings.SplitN(strings.SplitN(en, "<title>", 2)[1], "</title>", 2)[0]) {
 		t.Fatalf("en 页面壳 title 仍含 CJK")

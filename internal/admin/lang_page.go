@@ -66,8 +66,9 @@ func renderIndex(raw []byte, lang string) []byte {
 	}
 	// 2) 在模块入口前注入 window.__LANG__（必须早于 main.js 执行）
 	s = strings.Replace(s, `<script type="module" src="app/main.js"></script>`, head+"\n"+`<script type="module" src="app/main.js"></script>`, 1)
-	// 3) 切换控件插到 <body> 之后
-	s = strings.Replace(s, "<body>", "<body>\n"+langSwitchHTML(lang), 1)
+	// 3) 语言切换控件只在启动器面板顶栏提供（右上角），管理后台页面壳不再注入，
+	//    否则按钮落在 <body> 首位、挤在侧栏上方形成孤立的「中文EN」裸文字。
+	//    语言偏好仍由同一 cookie 共用；?lang= 切换入口保留在面板顶栏。
 	return []byte(s)
 }
 

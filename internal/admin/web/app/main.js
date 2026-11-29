@@ -33,7 +33,7 @@ for (const [name, load] of Object.entries(PAGES)) {
 let me = null;
 
 function brand() {
-  return h('div', { class: 'brand' }, h('div', { class: 'brand-mark' }, icon('logo')), h('div', {}, h('b', { text: '管理后台' }), h('span', { text: 'RF4 本地服务器' })));
+  return h('div', { class: 'brand' }, h('div', { class: 'brand-mark' }, icon('logo')), h('div', {}, h('b', { text: '管理后台' }), h('span', { text: 'RF4 羊村服务器' })));
 }
 
 function sidebar() {

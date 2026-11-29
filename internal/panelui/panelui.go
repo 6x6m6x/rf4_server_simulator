@@ -65,7 +65,7 @@ func RenderPanel(raw []byte, lang string) []byte {
 	htmlLang := "zh-CN"
 	if lang == "en" {
 		htmlLang = "en"
-		s = strings.Replace(s, `<title>RF4 本地服务器</title>`, `<title>RF4 Local Server</title>`, 1)
+		s = strings.Replace(s, `<title>RF4 羊村服务器</title>`, `<title>RF4 Yangcun Server</title>`, 1)
 		s = strings.Replace(s, `window.RF4_LANG="zh";`, `window.RF4_LANG="en";`, 1)
 	}
 	s = strings.Replace(s, `<html lang="zh-CN">`, `<html lang="`+htmlLang+`">`, 1)

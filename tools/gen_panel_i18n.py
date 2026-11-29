@@ -231,7 +231,7 @@ def main():
         new = src.replace(anchor, block + "\n<script>\nconst NAMES", 1)
 
     for tag in ('<html lang="zh-CN">', '<nav id="lang-switch" class="lang-switch"></nav>',
-                '<title>RF4 本地服务器</title>'):
+                '<title>RF4 羊村服务器</title>'):
         if tag not in new:
             print("STRUCT: panel.html 缺少静态接入点 %s" % tag, file=sys.stderr)
             return 2

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RF4 本地服务器</title>
+<title>RF4 羊村服务器</title>
 <style>
 :root{
   --bg:#0b0f14;--surface:#121821;--surface-2:#0e131a;--surface-3:#19212c;
@@ -221,7 +221,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
 <header class="topbar">
   <div class="brand">
     <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12c1.3-3.2 4.2-5.2 7.3-5.2 3.4 0 5.9 2.3 6.9 5.2-1 2.9-3.5 5.2-6.9 5.2-3.1 0-6-2-7.3-5.2Z"/><path d="M5.5 12 2.5 9.2v5.6L5.5 12Z"/><path d="M16 11.2v.01"/></svg></div>
-    <span>RF4 本地服务器</span>
+    <span>RF4 羊村服务器</span>
   </div>
   <nav class="tabs" role="tablist" aria-label="页面">
     <button id="tab-control" class="on" role="tab" aria-selected="true" onclick="showView('control')">首页</button>
@@ -391,7 +391,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "5 · 出问题了看哪里": "5 · Where to look when something breaks",
   "6 · 存档与备份": "6 · Save data and backups",
   "GitHub 发布页": "Releases on GitHub",
-  "RF4 本地服务器": "RF4 Local Server",
+  "RF4 羊村服务器": "RF4 Yangcun Server",
   "· 来源：": "· source:",
   "»": "»",
   "、": ", ",
@@ -400,6 +400,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "「让游戏连到本地服务器」里选本地，游戏登录时会连到这台电脑；想回官方服就切回官方，然后重新登录游戏。切换只改本机 hosts，不改游戏文件。": "Under \"Make the game connect to the local server\", pick local and game sign-in connects to this PC; to go back to the official server, switch back and sign in to the game again. Switching only changes this PC's hosts file, not the game files.",
   "」": "\"",
   "」「": ", ",
+  "」没有正常运行。可以先试试重启；如果反复出现，请到「诊断」查看日志。": "\" is not running properly. Try restarting; if it keeps happening, check logs under Diagnostics.",
   "」没有正常运行。请在组件表中查看对应进程日志。": "\" is not running properly. Check that process's log in the component table.",
   "一切就绪，可以开始游戏了。已稳定运行": "Everything is ready; you can start the game. Running stable for",
   "下载（国内加速）": "Download (mirror)",
@@ -416,6 +417,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "停止中": "Stopping",
   "停止后正在游戏中的玩家会掉线。确定停止吗？": "Stopping drops players who are in game. Stop anyway?",
   "停止服务器": "Stop server",
+  "停止服务器后，正在游戏中的玩家会掉线。确定停止吗？": "Players currently in game will be disconnected after stopping the server. Stop anyway?",
   "先填密码": "Enter the password first",
   "全部完成": "All done",
   "全部运行中": "All running",
@@ -447,6 +449,8 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "处理游戏登录，把游戏连接转给游戏逻辑": "Handles game sign-in and passes the connection to game logic",
   "复制全部": "Copy all",
   "复制失败，请手动选中日志复制。": "Copy failed; select the logs and copy them manually.",
+  "复制失败，请手动选择日志文字复制": "Copy failed; please select the log text manually",
+  "复制日志": "Copy logs",
   "复制筛选结果": "Copy filtered",
   "天": "d",
   "存档初始化完成后会自动打开。": "It opens automatically once save initialization finishes.",
@@ -471,6 +475,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "开始游戏": "Start game",
   "异常": "Error",
   "打开管理后台": "Open admin console",
+  "打开诊断": "Open diagnostics",
   "找到游戏安装目录下的": "In the game install folder, find",
   "抢先体验预览版": "Try the preview",
   "操作": "Actions",
@@ -496,8 +501,10 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "服务器有部分功能没有运行": "Some server components are not running",
   "服务器正在启动": "The server is starting",
   "服务器状态": "Server status",
+  "服务器由下面几个程序组成，通常不需要单独操作": "The server consists of the programs below; usually no manual action is needed",
   "服务器运行中": "Server running",
   "服务地址": "Service address",
+  "服务组件": "Service components",
   "未就绪": "Not ready",
   "未登录": "Signed out",
   "未知": "Unknown",
@@ -509,6 +516,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "本项目免费开源，作者未收取任何费用，谨防被骗，四个QQ交流群：379233540、225460820、1128152596、1134665746": "This project is free and open source; the author charges nothing. Beware of scams. Four QQ groups: 379233540, 225460820, 1128152596, 1134665746.",
   "构建": "Build",
   "构建：": "Build: ",
+  "查看各服务组件的运行状态、实时日志和版本信息，遇到问题时可以复制日志反馈。": "Check service components' status, live logs and versions; copy logs when reporting issues.",
   "查看日志": "View logs",
   "档案 / 物品": "Profiles / items",
   "检查中": "Checking",
@@ -553,10 +561,12 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "登录失败（HTTP ": "Sign-in failed (HTTP ",
   "的": "of",
   "看看更新了什么": "See what changed",
+  "磁盘上的程序文件已更新，重启这个组件后才会用上新版本。": "Program files on disk were updated; restart this component to use the new version.",
   "磁盘程序已替换，重启后生效": "The program on disk was replaced; restart to apply it",
   "稍等几秒，准备好后这里会变成绿色。": "Give it a few seconds; this turns green when ready.",
   "稍等片刻，状态会自动刷新。": "One moment — the status refreshes automatically.",
   "等待检查": "Waiting to check",
+  "等待重启": "Waiting for restart",
   "管理后台": "Admin console",
   "管理后台准备中": "Admin console is starting",
   "管理后台没能启动": "The admin console failed to start",
@@ -588,8 +598,10 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "运行日志": "Runtime logs",
   "返回首页": "Back to home",
   "还差一步：在下方填写游戏位置，就能从这里直接开始游戏。": "One step left: set the game location below and you can start the game from here.",
+  "还没有日志": "No logs yet",
   "这个组件还没有输出。": "This component has no output yet.",
   "这些数字是服务器库的只读统计，每 30 秒随状态一起刷新；要改内容请进管理后台。": "These numbers are read-only stats from the server database, refreshed with the status every 30 seconds; go to the admin console to change anything.",
+  "进程自报的构建版本": "Build version reported by the process",
   "进程还没起来，稍等几秒。": "The processes are not up yet; give it a few seconds.",
   "连不上": "Can't connect",
   "连不上管理后台": "Can't reach the admin console",
@@ -597,8 +609,10 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "连接不上": "Not connected",
   "连接不上本地服务器": "Can't connect to the local server",
   "连接中断": "Connection lost",
+  "连接中断，暂时无法读取服务状态。": "Connection lost; service status is temporarily unavailable.",
   "选「本地服务器」后，游戏登录时会连到这台电脑。想回官方服务器玩，切回来并重新登录游戏即可。": "After choosing \"Local server\", game sign-in goes to this PC. To play on the official server again, switch back and sign in to the game once more.",
   "选「本地服务器」后，游戏登录时会连到这台电脑；想回官方服务器玩，切回来即可。切换后需要重新登录游戏。": "After choosing \"Local server\", game sign-in goes to this PC; to play on the official server again, switch back. Sign in to the game again after switching.",
+  "遇到问题反馈时，请附上这里的内容": "Please include the content here when reporting issues",
   "邮件 / 审计": "Mail / audit",
   "部分运行": "Partly running",
   "重启": "Restart",
@@ -611,6 +625,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "项": "items",
   "预览版": "preview",
   "首次启动，正在准备数据": "First launch; preparing data",
+  "首次启动，正在导入数据库和游戏资料，请稍候": "First launch: importing database and game data, please wait",
   "首页": "Home",
   "首页最上面会显示它读到的": "The top of the home page shows the path it read:",
   "！": "!",

@@ -93,7 +93,7 @@ const panelFixture = "<!doctype html>\n" +
 	"<html lang=\"zh-CN\">\n" +
 	"<head>\n" +
 	"<meta charset=\"utf-8\">\n" +
-	"<title>RF4 本地服务器</title>\n" +
+	"<title>RF4 羊村服务器</title>\n" +
 	"<script>window.RF4_LANG=\"zh\";</script>\n" +
 	"</head>\n" +
 	"<body>\n" +
@@ -129,7 +129,7 @@ func TestRenderPanelEnglish(t *testing.T) {
 	got := string(RenderPanel([]byte(panelFixture), "en"))
 	for _, want := range []string{
 		`<html lang="en">`,
-		`<title>RF4 Local Server</title>`,
+		`<title>RF4 Yangcun Server</title>`,
 		`window.RF4_LANG="en";`,
 		`aria-label="Language"`,
 	} {

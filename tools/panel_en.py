@@ -9,6 +9,22 @@
 """
 
 EN_BY_ZH = {
+    # ---- 上游同步新增（诊断/服务状态文案）----
+    "查看各服务组件的运行状态、实时日志和版本信息，遇到问题时可以复制日志反馈。": "Check service components' status, live logs and versions; copy logs when reporting issues.",
+    "打开诊断": "Open diagnostics",
+    "服务组件": "Service components",
+    "服务器由下面几个程序组成，通常不需要单独操作": "The server consists of the programs below; usually no manual action is needed",
+    "遇到问题反馈时，请附上这里的内容": "Please include the content here when reporting issues",
+    "复制日志": "Copy logs",
+    "」没有正常运行。可以先试试重启；如果反复出现，请到「诊断」查看日志。": '\" is not running properly. Try restarting; if it keeps happening, check logs under Diagnostics.',
+    "连接中断，暂时无法读取服务状态。": "Connection lost; service status is temporarily unavailable.",
+    "首次启动，正在导入数据库和游戏资料，请稍候": "First launch: importing database and game data, please wait",
+    "进程自报的构建版本": "Build version reported by the process",
+    "磁盘上的程序文件已更新，重启这个组件后才会用上新版本。": "Program files on disk were updated; restart this component to use the new version.",
+    "等待重启": "Waiting for restart",
+    "还没有日志": "No logs yet",
+    "复制失败，请手动选择日志文字复制": "Copy failed; please select the log text manually",
+    "停止服务器后，正在游戏中的玩家会掉线。确定停止吗？": "Players currently in game will be disconnected after stopping the server. Stop anyway?",
     # ---- 顶栏 / 通用 ----
     "未知": "Unknown",
     "管理后台": "Admin console",
@@ -21,7 +37,7 @@ EN_BY_ZH = {
     "重试": "Retry",
     "重试中": "Retrying",
     "连接中断": "Connection lost",
-    "RF4 本地服务器": "RF4 Local Server",
+    "RF4 羊村服务器": "RF4 Yangcun Server",
     "启动服务器": "Start server",
     "重启服务器": "Restart server",
     "未设置": "Not set",
