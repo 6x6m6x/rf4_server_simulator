@@ -25,8 +25,8 @@ func AdminResolveLevelXP(levelReq, xpReq *int64, curLevel, curXp int64) (level, 
 	if level < 1 {
 		level = 1
 	}
-	if level > maxLevel {
-		level = maxLevel
+	if level > currentMaxLevel() {
+		level = currentMaxLevel()
 	}
 	if lv := levelForXp(xp); lv > level {
 		level = lv

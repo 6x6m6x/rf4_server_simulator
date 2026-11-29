@@ -128,6 +128,10 @@ func NewServer(cfg config.Admin, db *store.DB, log logger, webFS fs.FS) *Server 
 	mux.HandleFunc("GET /api/weather/maps", s.handleWeatherMapList)      // 匿名只读
 	mux.HandleFunc("PUT /api/weather/control", auth(s.handleWeatherControlSave))
 	mux.HandleFunc("DELETE /api/weather/control", auth(s.handleWeatherControlReset))
+	// 升级经验曲线（全局运营配置）
+	mux.HandleFunc("GET /api/levelxp/list", s.handleLevelXPList)      // 匿名只读
+	mux.HandleFunc("PUT /api/levelxp/config", auth(s.handleLevelXPSave))
+	mux.HandleFunc("DELETE /api/levelxp/config", auth(s.handleLevelXPReset))
 	mux.HandleFunc("GET /api/hooks/profiles", s.handleHookProfiles) // 匿名只读：不登录也能看
 	mux.HandleFunc("POST /api/hooks/profiles", auth(s.handleHookProfileSave))
 	mux.HandleFunc("GET /api/bait/prefs", s.handleBaitPrefs)           // 匿名只读：不登录也能看

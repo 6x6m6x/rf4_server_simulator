@@ -230,8 +230,8 @@ func (s *Server) settleCatchOnceWithQualification(ctx context.Context, uid int64
 	if level < oldLevel {
 		level = oldLevel
 	}
-	if level > maxLevel {
-		level = maxLevel
+	if level > currentMaxLevel() {
+		level = currentMaxLevel()
 	}
 	if base := baseXp(level); newXP < base {
 		newXP = base

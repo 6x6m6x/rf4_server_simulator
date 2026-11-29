@@ -72,8 +72,8 @@ func (s *Server) grantXpMonotonic(ctx context.Context, uid, xpGain int64) (int64
 	if newLevel < oldLevel {
 		newLevel = oldLevel
 	}
-	if newLevel > maxLevel {
-		newLevel = maxLevel
+	if newLevel > currentMaxLevel() {
+		newLevel = currentMaxLevel()
 	}
 	// xp 不得低于当前等级门槛，否则后续按 xp 重算会再次降级。
 	if b := baseXp(newLevel); newXp < b {

@@ -1080,6 +1080,10 @@ func (s *Server) execAdminCmd(cmd *AdminCommand) {
 		s.loadWeatherControls()
 		sent := s.pushWeatherRefresh()
 		s.log.Info("管理指令：天气控制已刷新", "pushed", sent)
+	case "reload_level_xp":
+		// 后台保存升级经验后：热更新曲线（等级/经验重算在下一次结算生效）。
+		s.LoadLevelXPConfig(context.Background())
+		s.log.Info("管理指令：升级经验曲线已刷新")
 	case "reload_tunables":
 		s.tunMu.Lock()
 		s.tunCache = nil // 强制下次读取刷新

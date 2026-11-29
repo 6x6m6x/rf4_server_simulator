@@ -48,6 +48,8 @@ var RuntimeTables = []string{
 	"rf4records_catch", "mail_templates",
 	// 天气调节：按图天气/温度/风速/概率覆盖配置。
 	"weather_control",
+	// 升级经验曲线覆盖配置：全局运营数据，后台可改。
+	"level_xp_config",
 }
 
 // TableOwnership 返回每张用户表的唯一归属。静态、玩家、运行时三组必须互不相交。
