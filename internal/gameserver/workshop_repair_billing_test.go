@@ -453,3 +453,66 @@ func TestWorkshopOrderFullRodRepairChargesEveryWornPart(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkshopOrderMultiPartSettlesClientQuote 多件订单按客户端确认价结算：
+// 两件修理的服务端价 3.50，客户端确认 2.50，就扣 2.50。
+func TestWorkshopOrderMultiPartSettlesClientQuote(t *testing.T) {
+	srv, db := newStaticRigTestServer(t)
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := t.Context()
+	reel, gearID := seedWornWorkshopReel(t, srv, db, .8, .2, .5, .5)
+	fields := snapshotFields(t, mustItem(t, db, reel.GUID).FieldsJSON)
+	bearing, bearingDef := snapshotPart(t, srv, fields, reelPartCatBearing)
+	if bearing == nil || bearingDef == nil {
+		t.Fatal("轴承部件缺失")
+	}
+	if _, err := db.EnsureProfile(ctx, 1000001); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpdateBalance(ctx, 1000001, 100000, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	serverPrice := workshopPartRepairPrice(.8) + workshopPartRepairPrice(.5)
+	clientQuote := uint64(serverPrice - 100)
+	ok, charged := runWorkshopOrderViaDispatch(t, srv, workshopOrderRequestQuoted(reel.GUID, clientQuote,
+		workshopOrderLine(reelPartCatGear, gearID),
+		workshopOrderLine(reelPartCatBearing, bearingDef.ItemID)))
+	if !ok {
+		t.Fatal("多件订单不应被拒绝")
+	}
+	if charged != int64(clientQuote) {
+		t.Fatalf("多件订单应扣客户端确认价 %d，实扣 %d", clientQuote, charged)
+	}
+	fresh := mustItem(t, db, reel.GUID)
+	ff := snapshotFields(t, fresh.FieldsJSON)
+	for _, cat := range []int64{reelPartCatGear, reelPartCatBearing} {
+		p, _ := snapshotPart(t, srv, ff, cat)
+		if reelChildDurability(p) != 1 {
+			t.Fatalf("品类 %d 的零件应修好", cat)
+		}
+	}
+}
+
+// TestWorkshopOrderQuoteAboveServerChargesServerPrice 客户端报价高于服务端价时
+// 不能多收，按服务端价结算。
+func TestWorkshopOrderQuoteAboveServerChargesServerPrice(t *testing.T) {
+	srv, db := newStaticRigTestServer(t)
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := t.Context()
+	rod, handleID := seedWornWorkshopRod(t, srv, db, .8, .5)
+	if _, err := db.EnsureProfile(ctx, 1000001); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpdateBalance(ctx, 1000001, 100000, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	want := workshopPartRepairPrice(.8)
+	ok, charged := runWorkshopOrderViaDispatch(t, srv, workshopOrderRequestQuoted(rod.GUID, uint64(want*10),
+		workshopOrderLine(4, handleID)))
+	if !ok {
+		t.Fatal("高报价订单不应被拒绝")
+	}
+	if charged != want {
+		t.Fatalf("高报价应按服务端价 %d 结算，实扣 %d", want, charged)
+	}
+}

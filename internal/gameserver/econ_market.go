@@ -1338,6 +1338,15 @@ type partOrder struct {
 	SysID string
 }
 
+// workshopOrderSummary 把 21/4 的下单列表压成 "品类:systemID" 串，供对账日志定位。
+func workshopOrderSummary(orders []partOrder) string {
+	parts := make([]string, 0, len(orders))
+	for _, o := range orders {
+		parts = append(parts, fmt.Sprintf("%d:%s", o.Cat, o.SysID))
+	}
+	return strings.Join(parts, ",")
+}
+
 // workshopQuoteMatches 只接受与服务端价格接近的客户端报价，允许少量整数取整
 // 误差；实际扣费始终使用服务端价格，客户端无法通过伪造 f3 压价。
 func workshopQuoteMatches(clientCost, serverCost int64) bool {
@@ -1576,15 +1585,25 @@ func workshopOrder(ctx *Ctx, preview bool) ([]byte, bool) {
 			ctx.Log.Warn("工坊换件：银币价格为 0，拒绝零金额交易", "item", shortGUID(itemGUID))
 			return nil, false
 		}
+		// 客户端确认框里的合计就是玩家看到并确认的成交价：银币结算采用它，
+		// 服务端价只作上限，避免被伪造成高于标价的金额。金币确认口径未验证，
+		// 仍按服务端价结算。
 		if clientCost > 0 {
 			quotedCost := costSilver
 			if useGold {
 				quotedCost = costGold
 			}
-			if !workshopQuoteMatches(clientCost, quotedCost) {
-				ctx.Log.Warn("工坊换件：客户端报价异常", "item", shortGUID(itemGUID),
-					"client", clientCost, "server", quotedCost, "gold", useGold)
-				return nil, false
+			if !useGold && clientCost <= costSilver {
+				if clientCost != quotedCost {
+					ctx.Log.Info("工坊换件：按客户端确认价结算", "item", shortGUID(itemGUID),
+						"client", clientCost, "server", quotedCost,
+						"orders", workshopOrderSummary(orders))
+				}
+				costSilver = clientCost
+			} else if !workshopQuoteMatches(clientCost, quotedCost) {
+				ctx.Log.Warn("工坊换件：客户端报价高于服务端价，按服务端价结算",
+					"item", shortGUID(itemGUID), "client", clientCost, "server", quotedCost,
+					"gold", useGold, "orders", workshopOrderSummary(orders))
 			}
 		}
 		p, perr := srv.DB.EnsureProfile(cctx, ctx.Sess.Userid)
@@ -1714,7 +1733,7 @@ func workshopOrder(ctx *Ctx, preview bool) ([]byte, bool) {
 		ctx.Sess.Push2_1()
 	})
 	ctx.Log.Info("21/4 工坊换件完成", "item", row.ItemID, "guid", shortGUID(row.GUID),
-		"parts", len(orders), "silver", costSilver, "gold", costGold)
+		"parts", len(orders), "client", clientCost, "silver", costSilver, "gold", costGold)
 	return bodyOut, true
 }
 
