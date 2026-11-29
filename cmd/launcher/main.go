@@ -167,7 +167,7 @@ func main() {
 		return
 	}
 	app.panelURL = "http://" + normalizeLocal(ln.Addr().String())
-	go func() { _ = http.Serve(ln, mux) }()
+	go func() { _ = http.Serve(ln, app.withRemoteAuth(mux)) }()
 	go app.runUpdateChecks()
 	// 启动即用默认浏览器打开统一控制中心
 	openBrowser(app.panelURL)

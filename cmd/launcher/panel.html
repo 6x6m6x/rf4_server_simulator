@@ -583,6 +583,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "让游戏连到本地服务器": "Make the game connect to the local server",
   "诊断与日志": "Diagnostics & logs",
   "请先填写 rf4_x64.exe 的完整路径。": "Enter the full path to rf4_x64.exe first.",
+  "请先登录管理后台": "Please sign in to the admin console first",
   "读不到": "Unavailable",
   "读不到当前设置。选一个选项即可，切换后需要重新登录游戏。": "Can't read the current setting. Just pick an option; sign in to the game again after switching.",
   "读不到进程列表：控制面板和服务器可能都没在跑。": "Can't read the process list: neither the control panel nor the server may be running.",
@@ -603,6 +604,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "这些数字是服务器库的只读统计，每 30 秒随状态一起刷新；要改内容请进管理后台。": "These numbers are read-only stats from the server database, refreshed with the status every 30 seconds; go to the admin console to change anything.",
   "进程自报的构建版本": "Build version reported by the process",
   "进程还没起来，稍等几秒。": "The processes are not up yet; give it a few seconds.",
+  "远程访问需要先在「管理后台」登录；登录成功后本页会自动恢复。": "Remote access requires signing in to the Admin Console first; this page resumes automatically after login.",
   "连不上": "Can't connect",
   "连不上管理后台": "Can't reach the admin console",
   "连接上本地服务器后会自动打开管理后台。": "The admin console opens automatically once the local server is reachable.",
@@ -621,6 +623,7 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
   "重试": "Retry",
   "重试中": "Retrying",
   "钓鱼、背包、任务等玩法都在这里计算": "Fishing, inventory, quests and other gameplay are all computed here",
+  "需要登录": "Login required",
   "页面": "Page",
   "项": "items",
   "预览版": "preview",
@@ -774,12 +777,24 @@ input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc
 </script>
 <!--RF4-I18N-END-->
 <script>
+// 统一控制 API 请求：远程访问时带上管理后台的 JWT（与 SPA 共用 localStorage 里的令牌）。
+// 本机回环来源无需令牌也能用，这里带上不影响本机。
+function apiFetch(url, opts = {}) {
+  const options = Object.assign({}, opts);
+  let token = "";
+  try { token = localStorage.getItem("rf4_admin_token") || ""; } catch (e) {}
+  const headers = Object.assign({}, options.headers || {});
+  if (token) headers["Authorization"] = "Bearer " + token;
+  options.headers = headers;
+  return fetch(url, options);
+}
 const NAMES = ["gameserver","gateway"];
 const SERVICE_LABELS = {gameserver:"游戏逻辑", gateway:"登录与连接"};
 const SERVICE_DESC = {gameserver:"钓鱼、背包、任务等玩法都在这里计算", gateway:"处理游戏登录，把游戏连接转给游戏逻辑"};
 const logState = {};
 let logsReady = false;
 let lastStatus = null;
+let authRequired = false;
 let gamePathDirty = false;
 let activeLog = NAMES[0];
 let currentView = viewFromHash();
@@ -814,14 +829,26 @@ function showView(name, updateHash=true){
   }
   closeMenu();
   syncAdminFrame();
+  // 远程认证失败后，用户在管理后台登录成功，切回运行控制页时重试加载。
+  if(name === "control" && authRequired){
+    let t = "";
+    try{ t = localStorage.getItem("rf4_admin_token") || ""; }catch(e){}
+    if(t) refresh();
+  }
   if(name === "diag" && lastStatus) NAMES.forEach(pullLogs);
 }
 
 async function refresh(){
   try{
-    const r = await fetch("/api/status", {cache:"no-store"});
+    const r = await apiFetch("/api/status", {cache:"no-store"});
+    if (r.status === 401) {
+      // 远程访问但未登录管理后台：引导去登录，而不是误报「服务离线」。
+      renderNeedAuth();
+      return;
+    }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const st = await r.json();
+    authRequired = false;
     lastStatus = st;
     renderStatus(st);
     if(!logsReady){ renderLogs(); logsReady = true; }
@@ -1128,7 +1155,7 @@ async function dismissUpdate(){
   const st = lastStatus && lastStatus.update;
   if(!st || !st.latest_version) return;
   try{
-    const r = await fetch("/api/update/dismiss", {
+    const r = await apiFetch("/api/update/dismiss", {
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({version:st.latest_version})
@@ -1160,7 +1187,7 @@ async function setHosts(mode){
   const btns = [document.getElementById("hostsLocalBtn"), document.getElementById("hostsOfficialBtn")];
   btns.forEach(b => b.disabled = true);
   try{
-    const r = await fetch(`/api/hosts?mode=${mode}`, {method:"POST"});
+    const r = await apiFetch(`/api/hosts?mode=${mode}`, {method:"POST"});
     if(!r.ok) throw new Error(await readAPIError(r, "切换失败"));
     await refresh();
   }catch(e){
@@ -1179,6 +1206,23 @@ function renderOffline(){
   renderServices(null);
   renderSteps(null);
   syncAdminFrame();
+}
+
+// 远程访问未登录：状态接口返回 401。提示去管理后台登录，避免误判为服务离线。
+function renderNeedAuth(){
+  authRequired = true;
+  setHealth("warn", "需要登录");
+  const hint = document.getElementById("healthText");
+  if(hint) hint.textContent = "请先登录管理后台";
+  renderUpdate(null);
+  renderHosts(null);
+  renderHero(null);
+  renderVersionCard(null);
+  renderServices(null);
+  renderSteps(null);
+  // 自动切到管理后台页签，用户可直接登录；登录后刷新即恢复。
+  showView("admin");
+  try{ setGameNotice("远程访问需要先在「管理后台」登录；登录成功后本页会自动恢复。", "warn"); }catch(e){}
 }
 
 function setHealth(tone, text){
@@ -1229,7 +1273,7 @@ async function saveGamePath(silent=false){
   const saveBtn = document.getElementById("gameSaveBtn");
   saveBtn.disabled = true;
   try{
-    const r = await fetch("/api/game/config", {
+    const r = await apiFetch("/api/game/config", {
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({path})
@@ -1257,7 +1301,7 @@ async function launchGame(){
   btn.textContent = "正在启动游戏…";
   try{
     if(gamePathDirty && !(await saveGamePath(true))) return;
-    const r = await fetch("/api/game/launch", {
+    const r = await apiFetch("/api/game/launch", {
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:"{}"
@@ -1279,7 +1323,8 @@ function syncAdminFrame(){
   const title = document.getElementById("gateTitle");
   const text = document.getElementById("gateText");
   const start = document.getElementById("gateStart");
-  const ready = !!(lastStatus && lastStatus.admin_ready);
+  // 认证失败时也要加载 admin iframe：登录页不依赖 lastStatus，否则远程用户无法登录。
+  const ready = authRequired || !!(lastStatus && lastStatus.admin_ready);
   if(ready){
     gate.classList.add("hidden");
     frame.classList.add("on");
@@ -1319,7 +1364,7 @@ async function retryAdmin(){
   btn.disabled = true;
   btn.textContent = "正在重试…";
   try{
-    const r = await fetch("/api/admin/retry", {method:"POST"});
+    const r = await apiFetch("/api/admin/retry", {method:"POST"});
     if(!r.ok) throw new Error(await readAPIError(r, "初始化失败"));
     await refresh();
   }catch(e){
@@ -1379,7 +1424,7 @@ async function pullLogs(name){
   const slot = logState[name];
   if(!slot) return;
   try{
-    const r = await (await fetch(`/api/logs?name=${name}&since=${slot.next}`, {cache:"no-store"})).json();
+    const r = await (await apiFetch(`/api/logs?name=${name}&since=${slot.next}`, {cache:"no-store"})).json();
     if(r.lines && r.lines.length){
       const el = slot.el;
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -1425,7 +1470,7 @@ async function act(action, name){
   closeMenu();
   if(action === "stop" && name === "" && !confirm("停止服务器后，正在游戏中的玩家会掉线。确定停止吗？")) return;
   try{
-    const r = await fetch(`/api/${action}?name=${encodeURIComponent(name)}`, {method:"POST"});
+    const r = await apiFetch(`/api/${action}?name=${encodeURIComponent(name)}`, {method:"POST"});
     if(!r.ok) throw new Error(await readAPIError(r, "操作失败"));
     setTimeout(refresh, 500);
   }catch(e){

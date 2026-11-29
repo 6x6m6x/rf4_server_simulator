@@ -303,13 +303,14 @@ func (s *Server) withOptionalAuth(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// parseAdmin 校验 Authorization 头里的 JWT 并返回管理员名；缺失或无效返回空串。
-func (s *Server) parseAdmin(authz string) string {
+// VerifyToken 校验 Authorization 头（Bearer <jwt>）并返回管理员名；缺失或无效返回空串。
+// 供 launcher 等外部模块用同一个 jwt_secret 校验管理令牌，避免重复实现。
+func VerifyToken(jwtSecret []byte, authz string) string {
 	if !strings.HasPrefix(authz, "Bearer ") {
 		return ""
 	}
 	tok, err := jwt.ParseWithClaims(strings.TrimPrefix(authz, "Bearer "), &claims{},
-		func(t *jwt.Token) (any, error) { return s.jwtKey, nil })
+		func(t *jwt.Token) (any, error) { return jwtSecret, nil })
 	if err != nil || !tok.Valid {
 		return ""
 	}
@@ -318,6 +319,11 @@ func (s *Server) parseAdmin(authz string) string {
 		return ""
 	}
 	return cl.Username
+}
+
+// parseAdmin 校验 Authorization 头里的 JWT 并返回管理员名；缺失或无效返回空串。
+func (s *Server) parseAdmin(authz string) string {
+	return VerifyToken(s.jwtKey, authz)
 }
 
 type ctxAdmin struct{}

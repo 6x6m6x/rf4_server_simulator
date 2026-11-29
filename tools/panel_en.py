@@ -9,6 +9,10 @@
 """
 
 EN_BY_ZH = {
+    # ---- 远程访问认证提示 ----
+    "需要登录": "Login required",
+    "请先登录管理后台": "Please sign in to the admin console first",
+    "远程访问需要先在「管理后台」登录；登录成功后本页会自动恢复。": "Remote access requires signing in to the Admin Console first; this page resumes automatically after login.",
     # ---- 上游同步新增（诊断/服务状态文案）----
     "查看各服务组件的运行状态、实时日志和版本信息，遇到问题时可以复制日志反馈。": "Check service components' status, live logs and versions; copy logs when reporting issues.",
     "打开诊断": "Open diagnostics",
