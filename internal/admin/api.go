@@ -159,6 +159,7 @@ func NewServer(cfg config.Admin, db *store.DB, log logger, webFS fs.FS) *Server 
 	mux.HandleFunc("GET /api/consumable/effects", auth(s.handleConsumableEffectList))
 	mux.HandleFunc("PUT /api/consumable/effects", auth(s.handleConsumableEffectSave))
 	mux.HandleFunc("DELETE /api/consumable/effects", auth(s.handleConsumableEffectReset))
+	mux.HandleFunc("PUT /api/consumable/settings", auth(s.handleConsumableEffectSettingsSave))
 	mux.HandleFunc("POST /api/cafe/giant-subsidy-blacklist/add", auth(s.handleCafeGiantSubsidyBlacklistAdd))
 	mux.HandleFunc("POST /api/cafe/giant-subsidy-blacklist/remove", auth(s.handleCafeGiantSubsidyBlacklistRemove))
 	mux.HandleFunc("POST /api/cafe/slot-mix", auth(s.handleCafeSlotMixSet))

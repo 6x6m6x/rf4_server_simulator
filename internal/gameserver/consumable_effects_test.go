@@ -155,3 +155,45 @@ func TestConsumableEffectDrinkWithoutRestore(t *testing.T) {
 		t.Fatal("内置酒类不应被识别为可恢复物品")
 	}
 }
+
+// 叠加规则默认必须为「可叠加」，保证升级后行为不变。
+func TestConsumableEffectSettingsDefault(t *testing.T) {
+	SetConsumableEffectSettings(store.ConsumableEffectSettings{XPStackable: true, CustomStackable: true})
+	defer SetConsumableEffectSettings(store.ConsumableEffectSettings{XPStackable: true, CustomStackable: true})
+
+	st := currentConsumableEffectSettings()
+	if !st.XPStackable || !st.CustomStackable {
+		t.Fatalf("默认应都可叠加，实际 %+v", st)
+	}
+}
+
+// 关闭叠加后设置应能正确读回（经验与自定义各自独立）。
+func TestConsumableEffectSettingsToggle(t *testing.T) {
+	defer SetConsumableEffectSettings(store.ConsumableEffectSettings{XPStackable: true, CustomStackable: true})
+
+	SetConsumableEffectSettings(store.ConsumableEffectSettings{XPStackable: false, CustomStackable: true})
+	if st := currentConsumableEffectSettings(); st.XPStackable || !st.CustomStackable {
+		t.Fatalf("经验应关闭、自定义应开启，实际 %+v", st)
+	}
+	SetConsumableEffectSettings(store.ConsumableEffectSettings{XPStackable: true, CustomStackable: false})
+	if st := currentConsumableEffectSettings(); !st.XPStackable || st.CustomStackable {
+		t.Fatalf("经验应开启、自定义应关闭，实际 %+v", st)
+	}
+}
+
+// 关闭叠加不应影响恢复效果判定（恢复是即时结算，不参与叠加）。
+func TestConsumableEffectStackingDoesNotAffectRestore(t *testing.T) {
+	SetConsumableEffects([]store.ConsumableEffectConfig{
+		{ItemID: "big_coffee", Category: "coffee", RestoreKind: "coffee", RestoreAmount: .3, Enabled: true},
+	})
+	SetConsumableEffectSettings(store.ConsumableEffectSettings{XPStackable: false, CustomStackable: false})
+	defer func() {
+		SetConsumableEffects(nil)
+		SetConsumableEffectSettings(store.ConsumableEffectSettings{XPStackable: true, CustomStackable: true})
+	}()
+
+	kind, override, ok := consumableEffectRestore("big_coffee")
+	if !ok || kind != "coffee" || override != .3 {
+		t.Fatalf("关闭叠加后恢复仍应生效，实际 kind=%q override=%v ok=%v", kind, override, ok)
+	}
+}

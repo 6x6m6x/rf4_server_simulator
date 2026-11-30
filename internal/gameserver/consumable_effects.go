@@ -18,7 +18,24 @@ import (
 var (
 	consumableEffectMu  sync.RWMutex
 	consumableEffectMap = map[string]store.ConsumableEffectConfig{}
+	// 叠加规则：默认都可叠加 = 既有行为不变。
+	consumableEffectSettings = store.ConsumableEffectSettings{XPStackable: true, CustomStackable: true}
 )
+
+// SetConsumableEffectSettings 替换叠加规则（并发安全）。
+func SetConsumableEffectSettings(s store.ConsumableEffectSettings) {
+	consumableEffectMu.Lock()
+	consumableEffectSettings = s
+	consumableEffectMu.Unlock()
+}
+
+// currentConsumableEffectSettings 读取当前叠加规则。
+func currentConsumableEffectSettings() store.ConsumableEffectSettings {
+	consumableEffectMu.RLock()
+	s := consumableEffectSettings
+	consumableEffectMu.RUnlock()
+	return s
+}
 
 // SetConsumableEffects 替换生效配置（并发安全）。enabled=false 的行忽略。
 func SetConsumableEffects(rows []store.ConsumableEffectConfig) {
@@ -55,6 +72,9 @@ func (s *Server) LoadConsumableEffects(ctx context.Context) {
 		return
 	}
 	SetConsumableEffects(rows)
+	if st, err := s.DB.ConsumableEffectSettingsGet(ctx); err == nil {
+		SetConsumableEffectSettings(st)
+	}
 	if s.log != nil {
 		s.log.Info("消耗品效果配置已加载", "items", len(rows))
 	}
@@ -113,22 +133,39 @@ func applyConsumableBuffsTx(ctx context.Context, tx *sql.Tx, uid int64, cfg stor
 	}
 	// 到期时间与消耗品效果时长严格一致：效果结束，buff 同步失效。
 	expires := now.Add(time.Duration(cfg.DurationSec) * time.Second).Unix()
-	if cfg.BiteBonus > 0 {
-		if err := store.ConsumableEffectBuffSetTx(ctx, tx, uid, "bite", cfg.BiteBonus, expires); err != nil {
-			return err
+	// 不可叠加时同 kind 只保留数值较高的一条（"一次只生效一瓶"）。
+	write := func(kind string, v float64) error {
+		if v <= 0 {
+			return nil
 		}
+		if !currentConsumableEffectSettings().CustomStackable {
+			if cur, ok := activeBuffValueTx(ctx, tx, uid, kind); ok && cur >= v {
+				return nil
+			}
+		}
+		return store.ConsumableEffectBuffSetTx(ctx, tx, uid, kind, v, expires)
 	}
-	if cfg.TrophyBonus > 0 {
-		if err := store.ConsumableEffectBuffSetTx(ctx, tx, uid, "trophy", cfg.TrophyBonus, expires); err != nil {
-			return err
-		}
+	if err := write("bite", cfg.BiteBonus); err != nil {
+		return err
 	}
-	if cfg.BlueBonus > 0 {
-		if err := store.ConsumableEffectBuffSetTx(ctx, tx, uid, "blue", cfg.BlueBonus, expires); err != nil {
-			return err
-		}
+	if err := write("trophy", cfg.TrophyBonus); err != nil {
+		return err
+	}
+	if err := write("blue", cfg.BlueBonus); err != nil {
+		return err
 	}
 	return nil
+}
+
+// activeBuffValueTx 事务内读某 kind 的当前未过期值。
+func activeBuffValueTx(ctx context.Context, tx *sql.Tx, uid int64, kind string) (float64, bool) {
+	var v float64
+	err := tx.QueryRowContext(ctx, `SELECT value FROM consumable_effect_buff
+		WHERE uid=? AND kind=? AND expires_at>?`, uid, kind, time.Now().Unix()).Scan(&v)
+	if err != nil {
+		return 0, false
+	}
+	return v, true
 }
 
 // activeConsumableBonus 读玩家当前的自定义加成（0 表示无）。

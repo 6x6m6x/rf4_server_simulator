@@ -159,3 +159,42 @@ func (d *DB) ConsumableEffectBuffs(ctx context.Context, uid int64, now time.Time
 	}
 	return out, rows.Err()
 }
+
+// ConsumableEffectSettings 消耗品效果的叠加规则。
+type ConsumableEffectSettings struct {
+	XPStackable     bool `json:"xp_stackable"`
+	CustomStackable bool `json:"custom_stackable"`
+}
+
+// ConsumableEffectSettingsGet 读取叠加规则；缺行时返回默认（都可叠加）。
+func (d *DB) ConsumableEffectSettingsGet(ctx context.Context) (ConsumableEffectSettings, error) {
+	out := ConsumableEffectSettings{XPStackable: true, CustomStackable: true}
+	var xp, custom int
+	err := d.SQL.QueryRowContext(ctx, `SELECT xp_stackable,custom_stackable FROM consumable_effect_settings WHERE id=1`).
+		Scan(&xp, &custom)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	out.XPStackable = xp == 1
+	out.CustomStackable = custom == 1
+	return out, nil
+}
+
+// ConsumableEffectSettingsSet 保存叠加规则（单行 upsert）。
+func (d *DB) ConsumableEffectSettingsSet(ctx context.Context, s ConsumableEffectSettings) error {
+	b := func(v bool) int {
+		if v {
+			return 1
+		}
+		return 0
+	}
+	_, err := d.SQL.ExecContext(ctx, `INSERT INTO consumable_effect_settings(id,xp_stackable,custom_stackable)
+		VALUES(1,?,?)
+		ON CONFLICT(id) DO UPDATE SET xp_stackable=excluded.xp_stackable,
+			custom_stackable=excluded.custom_stackable`,
+		b(s.XPStackable), b(s.CustomStackable))
+	return err
+}

@@ -47,6 +47,9 @@ func (s *Server) drinkXPBonusTx(ctx context.Context, tx *sql.Tx, uid, baseXP int
 	if err != nil {
 		return nil, err
 	}
+	// 叠加规则：关闭时一次只生效 rate 最高的一瓶，其余不计入合计；
+	// 开启（默认）时逐瓶相加，与既有行为一致。
+	stackable := currentConsumableEffectSettings().XPStackable
 	var totalRate float64
 	var top catchXPBonus
 	for _, state := range states {
@@ -59,7 +62,11 @@ func (s *Server) drinkXPBonusTx(ctx context.Context, tx *sql.Tx, uid, baseXP int
 		if rate <= 0 {
 			continue
 		}
-		totalRate += rate
+		if stackable {
+			totalRate += rate
+		} else if rate > totalRate {
+			totalRate = rate
+		}
 		if rate > top.Multiplier {
 			guid := state.SourceGUID
 			if guid == "" {

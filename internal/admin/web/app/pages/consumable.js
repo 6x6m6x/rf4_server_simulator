@@ -35,9 +35,48 @@ const RESTORE_OPTIONS = [
 const pct = (v) => Math.round(Number(v || 0) * 100);
 const pctIn = (v) => Number(v || 0) / 100;
 
+// 叠加规则卡片：两个开关 + 保存按钮。
+// 关闭后经验加成 / 自定义 buff 一次只生效最强的一瓶；恢复效果不参与叠加，不受影响。
+function stackingCard(settings) {
+  const mk = (labelText, helpText, checked) => {
+    const input = h('input', { type: 'checkbox' });
+    input.checked = checked;
+    return {
+      input,
+      el: h('div', { style: { padding: '10px 0' } },
+        h('label', { class: 'toggle', style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } },
+          input, h('span', { class: 'track' })),
+        h('div', { class: 'title', style: { marginTop: '6px' }, text: labelText }),
+        h('div', { class: 'small text-2', text: helpText })),
+    };
+  };
+  const xp = mk('经验加成可叠加',
+    '关闭后：多瓶酒同时在效期内，只取加成最高的一瓶生效（一次一瓶）。', settings.xp_stackable);
+  const custom = mk('自定义效果可叠加',
+    '关闭后：鱼口 / 奖杯 / 蓝冠加成只保留数值最高的一条（一次一瓶）。', settings.custom_stackable);
+  const saveBtn = btn('保存叠加规则', async () => {
+    saveBtn.disabled = true;
+    try {
+      await api('/api/consumable/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ xp_stackable: xp.input.checked, custom_stackable: custom.input.checked }),
+      });
+      toast('叠加规则已保存，约 2 秒生效');
+    } catch (e) { toast(errText(e), 'bad'); } finally { saveBtn.disabled = false; }
+  }, 'sm');
+  return h('div', { class: 'card card-pad' },
+    h('div', { class: 'row', style: { alignItems: 'flex-start' } },
+      h('div', { class: 'grow' },
+        h('h4', { style: { margin: '0 0 4px' }, text: '叠加规则' }),
+        h('div', { class: 'small text-2', text: '控制多瓶消耗品同时在效期内时的结算方式。恢复效果是即时结算，不受这里影响。' }),
+        h('div', { class: 'grid-2' }, xp.el, custom.el)),
+      saveBtn));
+}
+
 export default async function consumable(params) {
   const data = await api('/api/consumable/effects');
   const rows = data.items || [];
+  const settings = data.settings || { xp_stackable: true, custom_stackable: true };
   if (!rows.length) {
     return h('div', { class: 'page' }, pageHead('消耗品效果', '编辑酒类/饮料/食品的效果。'),
       h('div', { class: 'card' }, empty('没有可编辑的消耗品', '静态库中未找到可食用物品，请先确认资料库已导入。')));
@@ -92,7 +131,8 @@ export default async function consumable(params) {
     callout('info', h('span', {},
       '未配置的物品使用服务端内置默认（右侧照表可见）；保存后约 2 秒推送到服务端生效。',
       h('b', {}, ' 经验/鱼口/奖杯'), ' 按百分比填写，', h('b', {}, '时长'), ' 按分钟填写。')),
-    h('div', { class: 'row', style: { marginBottom: '12px' } }, groupTabs),
+    stackingCard(settings),
+    h('div', { class: 'row', style: { marginBottom: '12px', marginTop: '12px' } }, groupTabs),
     h('div', { class: 'master-detail', style: { gridTemplateColumns: '280px minmax(0,1fr)' } }, side, main));
 
   if (!active) {

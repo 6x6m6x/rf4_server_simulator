@@ -82,7 +82,40 @@ func (s *Server) handleConsumableEffectList(w http.ResponseWriter, r *http.Reque
 			Enabled: c.Enabled, Overridden: true, UpdatedBy: c.UpdatedBy, UpdatedAt: c.UpdatedAt,
 		})
 	}
-	writeJSON(w, map[string]any{"items": rows})
+	settings, err := s.db.ConsumableEffectSettingsGet(r.Context())
+	if err != nil {
+		settings = store.ConsumableEffectSettings{XPStackable: true, CustomStackable: true}
+	}
+	writeJSON(w, map[string]any{"items": rows, "settings": settings})
+}
+
+// handleConsumableEffectSettingsSave PUT /api/consumable/settings —— 保存叠加规则。
+// 关闭后经验加成/自定义 buff 一次只生效最强的一瓶；恢复效果不受影响。
+func (s *Server) handleConsumableEffectSettingsSave(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		XPStackable     bool `json:"xp_stackable"`
+		CustomStackable bool `json:"custom_stackable"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		httpError(w, 400, "参数错误")
+		return
+	}
+	st := store.ConsumableEffectSettings{XPStackable: req.XPStackable, CustomStackable: req.CustomStackable}
+	if err := s.db.ConsumableEffectSettingsSet(r.Context(), st); err != nil {
+		httpError(w, 500, err.Error())
+		return
+	}
+	_ = s.db.QueuePush(r.Context(), mustJSON(map[string]any{"op": "reload_consumable_effects"}))
+	_ = s.db.AuditLogWrite(r.Context(), adminOf(r), "consumable_effect_settings",
+		"stacking", "xp="+boolStr(req.XPStackable)+" custom="+boolStr(req.CustomStackable))
+	writeJSON(w, map[string]any{"ok": true, "queued": true})
+}
+
+func boolStr(v bool) string {
+	if v {
+		return "1"
+	}
+	return "0"
 }
 
 // handleConsumableEffectSave PUT /api/consumable/effects —— 保存单个物品的效果。
