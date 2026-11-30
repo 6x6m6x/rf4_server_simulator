@@ -139,6 +139,15 @@ func consumableRestoreForItem(itemID string) (string, bool) {
 	case "food_cacao", "thermos_cacao":
 		return "cocoa", true
 	// 可直接食用的食品：蔬果/蛋奶/主食/菜肴/肉鱼/罐头/甜品/软饮。
+	// 2026-11-30 补收：此前遗漏的成品菜肴与饮品（玩家反馈名单不全）——
+	// 自制格瓦斯、Взвар Пилигрим（朝圣者煮饮）、烤鱼配土豆泥、海军意大利面、
+	// 招牌热狗、新年造型姜饼三款、奶渣、酸奶油、方便面。
+	// 仍不收录的同类是烹饪原料（面粉/糖/盐/油/香料/酵母/奶粉/生米面等），
+	// 与既有排除口径一致。
+	case "barrel_kvas", "pil_bottle", "ffish_p", "po_flotski", "hd_box",
+		"g_bis_gf_ny26", "g_bis_gl_ny26", "g_bis_h_ny26",
+		"farm_c_cheese", "farm_s_cream", "ff_ins_noodles":
+		return "food", true
 	case "apples", "carrot", "cucumbers", "cucumbers_mc", "melon", "plum", "tangerin",
 		"wmelon_ast", "onion", "potatoes", "grilled_apple", "vinegret",
 		"boiled_egg", "food_egg", "farm_milk", "ff_pack_milk", "ff_pack_kefir",

@@ -58,10 +58,13 @@ export default async function consumable(params) {
   // 左侧列表：支持按中文名 / item_id 即时搜索（纯前端过滤，不发请求）。
   const sideList = h('div', { class: 'list' });
   let keyword = '';
+  // 名称里可能含 NBSP/全角空格（如 "Ruby\u00a0Diamond酒"），搜索前统一成半角空格，
+  // 否则用户按普通空格输入 "Ruby Diamond" 会匹配不到。
+  const norm = (t) => String(t || '').replace(/[\u00a0\u3000\u2007\u202f]/g, ' ').toLowerCase();
   const drawSide = () => {
-    const kw = keyword.trim().toLowerCase();
+    const kw = norm(keyword.trim());
     const list = kw
-      ? filtered.filter((r) => (r.name_zh || '').toLowerCase().includes(kw) || r.item_id.toLowerCase().includes(kw))
+      ? filtered.filter((r) => norm(r.name_zh).includes(kw) || r.item_id.toLowerCase().includes(kw))
       : filtered;
     sideList.replaceChildren(...(list.length ? list.map((r) => {
       const on = active && r.item_id === active.item_id;

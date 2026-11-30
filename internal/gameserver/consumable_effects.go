@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"math"
 	"math/rand"
+	"strings"
 	"sync"
 	"time"
 
@@ -183,14 +184,14 @@ func ConsumableCatalog(ctx context.Context, db *store.DB) []ConsumableCatalogIte
 		seen[id] = true
 		if rule, ok := drinkRuleForItem(id); ok {
 			out = append(out, ConsumableCatalogItem{
-				ItemID: id, NameZH: name, Category: rule.Category,
+				ItemID: id, NameZH: normalizeConsumableName(name), Category: rule.Category,
 				DefaultXPPeak: rule.Peak, DefaultDurationSec: int64(rule.Duration / time.Second),
 			})
 			continue
 		}
 		if kind, ok := consumableRestoreForItem(id); ok {
 			out = append(out, ConsumableCatalogItem{
-				ItemID: id, NameZH: name, Category: kind, DefaultRestoreKind: kind,
+				ItemID: id, NameZH: normalizeConsumableName(name), Category: kind, DefaultRestoreKind: kind,
 			})
 		}
 	}
@@ -238,4 +239,11 @@ func (s *Server) setRolledFishWeight(ctx context.Context, f *RolledFish, c fishR
 	lk, lp := s.cachedSpeciesLengthKP(ctx, c, f.Species)
 	length := speciesLengthM(f.Species, lk, lp, float64(weightG))
 	f.LengthM = math.Round(length*100000) / 100000
+}
+
+// normalizeConsumableName 把物品名里的各种"非普通空格"统一成半角空格。
+// 静态库不少酒名用 NBSP（\u00a0，如 "Ruby\u00a0Diamond酒"），中文输入法下
+// 用户搜"Ruby Diamond"（普通空格）会匹配不到——显示与搜索都改用归一化后的名称。
+func normalizeConsumableName(name string) string {
+	return strings.NewReplacer("\u00a0", " ", "\u3000", " ", "\u2007", " ", "\u202f", " ").Replace(name)
 }

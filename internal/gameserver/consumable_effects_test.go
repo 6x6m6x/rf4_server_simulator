@@ -101,3 +101,19 @@ func TestConsumableEffectTrophyBlueOnly(t *testing.T) {
 		t.Fatalf("经验效果应仍按配置生效，实际 %+v", rule)
 	}
 }
+
+// 物品名里的 NBSP/全角空格必须归一化成半角空格，否则普通空格搜索匹配不到。
+func TestNormalizeConsumableName(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"Ruby\u00a0Diamond酒", "Ruby Diamond酒"},
+		{"Kuban\u00a0Blanche酒", "Kuban Blanche酒"},
+		{"全角\u3000空格", "全角 空格"},
+		{"普通 空格", "普通 空格"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := normalizeConsumableName(c.in); got != c.want {
+			t.Errorf("normalizeConsumableName(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
