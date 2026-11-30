@@ -3,6 +3,8 @@ package gameserver
 import (
 	"context"
 	"database/sql"
+	"math"
+	"math/rand"
 	"sync"
 	"time"
 
@@ -105,9 +107,10 @@ func consumableEffectRestore(itemID string) (kind string, override float64, ok b
 // applyConsumableBuffsTx 在吃喝事务内写入自定义临时效果（鱼口/奖杯）。
 // 时长为 0 时不写入；已有同 kind 的效果取较大值并延长到较晚的到期时间。
 func applyConsumableBuffsTx(ctx context.Context, tx *sql.Tx, uid int64, cfg store.ConsumableEffectConfig, now time.Time) error {
-	if cfg.DurationSec <= 0 || (cfg.BiteBonus <= 0 && cfg.TrophyBonus <= 0) {
+	if cfg.DurationSec <= 0 || (cfg.BiteBonus <= 0 && cfg.TrophyBonus <= 0 && cfg.BlueBonus <= 0) {
 		return nil
 	}
+	// 到期时间与消耗品效果时长严格一致：效果结束，buff 同步失效。
 	expires := now.Add(time.Duration(cfg.DurationSec) * time.Second).Unix()
 	if cfg.BiteBonus > 0 {
 		if err := store.ConsumableEffectBuffSetTx(ctx, tx, uid, "bite", cfg.BiteBonus, expires); err != nil {
@@ -116,6 +119,11 @@ func applyConsumableBuffsTx(ctx context.Context, tx *sql.Tx, uid int64, cfg stor
 	}
 	if cfg.TrophyBonus > 0 {
 		if err := store.ConsumableEffectBuffSetTx(ctx, tx, uid, "trophy", cfg.TrophyBonus, expires); err != nil {
+			return err
+		}
+	}
+	if cfg.BlueBonus > 0 {
+		if err := store.ConsumableEffectBuffSetTx(ctx, tx, uid, "blue", cfg.BlueBonus, expires); err != nil {
 			return err
 		}
 	}
@@ -187,4 +195,47 @@ func ConsumableCatalog(ctx context.Context, db *store.DB) []ConsumableCatalogIte
 		}
 	}
 	return out
+}
+
+// applyConsumableGradeBoost 消耗品自定义效果：按概率把鱼提到奖杯 / 蓝冠档。
+//
+// 四档概率相互影响、总和守恒：只把「原本低于目标档」的鱼按概率提上来，
+// 低档比例相应减少，不会凭空放大总概率。例：原奖杯率 10%、配置 +10%，
+// 则约 10% 的低档鱼被提到奖杯档 → 总奖杯率约 20%，优质/普通档同步下降。
+// 同理蓝冠。
+//
+// 提档时同步把体重抬到对应档位线，保证 grade 与 weight 一致
+// （结算、记录、长度换算都按重量走，不能只改档位不改重量）。
+func (s *Server) applyConsumableGradeBoost(ctx context.Context, uid int64, f *RolledFish, c fishRollContext) {
+	if s == nil || f == nil || uid <= 0 {
+		return
+	}
+	blue := s.activeConsumableBonus(uid, "blue")
+	trophy := s.activeConsumableBonus(uid, "trophy")
+	if blue <= 0 && trophy <= 0 {
+		return
+	}
+	lines := s.cachedSettleStatics(ctx, c, f.Species)
+	// 蓝冠优先：更高档先抽，命中即封顶 4 档；否则再抽奖杯档。
+	if blue > 0 && f.Grade < 4 && rand.Float64() < blue {
+		if sup := lines[2]; sup > 0 && f.WeightG < sup {
+			s.setRolledFishWeight(ctx, f, c, sup)
+		}
+		f.Grade = 4
+		return
+	}
+	if trophy > 0 && f.Grade < 3 && rand.Float64() < trophy {
+		if tro := lines[1]; tro > 0 && f.WeightG < tro {
+			s.setRolledFishWeight(ctx, f, c, tro)
+		}
+		f.Grade = 3
+	}
+}
+
+// setRolledFishWeight 把鱼提到指定档位线并同步重算长度。
+func (s *Server) setRolledFishWeight(ctx context.Context, f *RolledFish, c fishRollContext, weightG int64) {
+	f.WeightG = weightG
+	lk, lp := s.cachedSpeciesLengthKP(ctx, c, f.Species)
+	length := speciesLengthM(f.Species, lk, lp, float64(weightG))
+	f.LengthM = math.Round(length*100000) / 100000
 }

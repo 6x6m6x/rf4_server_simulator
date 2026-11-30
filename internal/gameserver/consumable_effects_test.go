@@ -80,3 +80,24 @@ func TestConsumableEffectCustomOnlyKeepsBuiltin(t *testing.T) {
 		t.Fatal("apples 不应被识别为酒类")
 	}
 }
+
+// 蓝冠/奖杯加成只写进配置缓存，不影响经验与恢复判定。
+func TestConsumableEffectTrophyBlueOnly(t *testing.T) {
+	SetConsumableEffects([]store.ConsumableEffectConfig{
+		{ItemID: "ang_bottle", Category: "beer", XPPeak: .2, DurationSec: 300,
+			TrophyBonus: .1, BlueBonus: .05, Enabled: true},
+	})
+	defer SetConsumableEffects(nil)
+
+	cfg, ok := consumableEffectForItem("ang_bottle")
+	if !ok {
+		t.Fatal("配置应命中")
+	}
+	if cfg.TrophyBonus != .1 || cfg.BlueBonus != .05 {
+		t.Fatalf("奖杯/蓝冠字段应原样保存，实际 %+v", cfg)
+	}
+	rule, isDrink := consumableEffectRule("ang_bottle")
+	if !isDrink || rule.Peak != .2 || rule.Duration != 5*time.Minute {
+		t.Fatalf("经验效果应仍按配置生效，实际 %+v", rule)
+	}
+}

@@ -1276,14 +1276,16 @@ func (s *Server) rollFish(loc string, bait string) *RolledFish {
 
 // rollFishForRig 是判鱼入口：先按两个调试开关计算有效派鱼上限（默认 0，不截断），
 // 再对静态鱼库和内置鱼池应用该上限及奖杯幸运。
-func (s *Server) rollFishForRig(ctx context.Context, uid int64, gearGUID, loc, bait string, bonus fishingSkillBonus, contexts ...fishRollContext) *RolledFish {
+func (s *Server) rollFishForRig(ctx context.Context, uid int64, gearGUID, loc, bait string, bonus fishingSkillBonus, contexts ...fishRollContext) (out *RolledFish) {
 	c := rollContext(contexts)
 	c.loc, c.skill, c.uid = loc, bonus, uid
-	// 消耗品自定义效果：奖杯率加成叠加到 TrophyLuck（作用于 applyRollTrophyLuck
-	// 与鱼猎 readiness 的 k 值）。无 buff 时返回 0，行为与原来完全一致。
-	if tb := s.activeConsumableBonus(uid, "trophy"); tb > 0 {
-		c.skill.TrophyLuck += tb
-	}
+	// 消耗品自定义效果：鱼获生成后统一按概率提档（奖杯/蓝冠），
+	// 四档总和守恒，且在消耗品生效时间内才有效。无 buff 时不做任何改动。
+	defer func() {
+		if out != nil {
+			s.applyConsumableGradeBoost(ctx, uid, out, c)
+		}
+	}()
 	c.forRig = s.tunableF("fish_bait_rules_enabled", 0) == 1 || s.tunableF("fish_weather_enabled", 0) == 1 || c.happyBite > 0
 	c.rigType = s.rigTypeForWrite(ctx, gearGUID)
 	if s.DB != nil && gearGUID != "" {

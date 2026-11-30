@@ -3,7 +3,7 @@
 // 未配置的物品走服务端内置默认（页面显示默认值），保存后才覆盖。
 import {
   h, api, toast, errText, pageHead, badge, btn, empty, loading, confirmDialog,
-  navigate, Form, savebar, setLeaveGuard, render, callout, segmented,
+  navigate, Form, savebar, setLeaveGuard, render, callout, segmented, searchBox,
 } from '../core.js';
 
 const CATEGORY_LABEL = {
@@ -55,10 +55,17 @@ export default async function consumable(params) {
     navigate('consumable', k);
   });
 
-  const side = h('div', { class: 'card master' }, h('div', { class: 'list' },
-    filtered.length ? filtered.map((r) => {
+  // 左侧列表：支持按中文名 / item_id 即时搜索（纯前端过滤，不发请求）。
+  const sideList = h('div', { class: 'list' });
+  let keyword = '';
+  const drawSide = () => {
+    const kw = keyword.trim().toLowerCase();
+    const list = kw
+      ? filtered.filter((r) => (r.name_zh || '').toLowerCase().includes(kw) || r.item_id.toLowerCase().includes(kw))
+      : filtered;
+    sideList.replaceChildren(...(list.length ? list.map((r) => {
       const on = active && r.item_id === active.item_id;
-      const hasCustom = r.bite_bonus > 0 || r.trophy_bonus > 0;
+      const hasCustom = r.bite_bonus > 0 || r.trophy_bonus > 0 || r.blue_bonus > 0;
       return h('div', {
         class: 'list-item clickable' + (on ? ' on' : ''),
         onclick: () => navigate('consumable', tab, r.item_id),
@@ -68,8 +75,12 @@ export default async function consumable(params) {
           h('div', { class: 'sub mono', text: r.item_id })),
         hasCustom ? badge('自定义', 'accent') : null,
         badge(r.overridden ? '已改' : '默认', r.overridden ? 'warn' : ''));
-    }) : [h('div', { class: 'list' }, h('div', { class: 'muted small', style: { padding: '12px' }, text: '该分类暂无物品' }))]
-  ));
+    }) : [h('div', { class: 'muted small', style: { padding: '12px' }, text: kw ? '没有匹配的物品' : '该分类暂无物品' })]));
+  };
+  const side = h('div', { class: 'card master' },
+    h('div', { style: { padding: '8px 8px 0' } }, searchBox('搜索名称或 item_id', (v) => { keyword = v; drawSide(); })),
+    sideList);
+  drawSide();
 
   const main = h('div', {});
   const root = h('div', { class: 'page' },
@@ -106,11 +117,13 @@ function effectView(cur, rows) {
         restore_amount: Number(form.value('restore_amount')) || 0,
         bite_bonus: pctIn(Number(form.value('bite_pct'))),
         trophy_bonus: pctIn(Number(form.value('trophy_pct'))),
+        blue_bonus: pctIn(Number(form.value('blue_pct'))),
       };
       if (body.xp_peak < 0 || body.xp_peak > 5) { toast('经验加成需在 0~500%', 'bad'); return; }
       if (!Number.isFinite(body.duration_sec) || body.duration_sec < 0) { toast('时长无效', 'bad'); return; }
       if (body.bite_bonus < 0 || body.bite_bonus > 1) { toast('鱼口加成需在 0~100%', 'bad'); return; }
-      if (body.trophy_bonus < 0 || body.trophy_bonus > 1) { toast('奖杯率加成需在 0~100%', 'bad'); return; }
+      if (body.trophy_bonus < 0 || body.trophy_bonus > 1) { toast('奖杯鱼概率加成需在 0~100%', 'bad'); return; }
+      if (body.blue_bonus < 0 || body.blue_bonus > 1) { toast('蓝冠鱼概率加成需在 0~100%', 'bad'); return; }
       try {
         await api('/api/consumable/effects', { method: 'PUT', body: JSON.stringify(body) });
         toast('已保存，服务端即将生效');
@@ -174,9 +187,16 @@ function effectView(cur, rows) {
   }, String(pct(cur.bite_bonus)));
 
   const trophyField = form.row({
-    key: 'trophy_pct', label: '奖杯率加成', kind: 'float', min: 0, max: 100, unit: '%',
-    help: '自定义效果：食用后奖杯幸运叠加该值（临时 buff）。0 = 不启用。',
+    key: 'trophy_pct', label: '奖杯鱼概率加成', kind: 'float', min: 0, max: 100, unit: '%',
+    help: '按概率把原本未达奖杯体重的鱼提到奖杯档。填 10 = 低档鱼有 10% 被提为奖杯鱼；'
+      + '若原本奖杯率 10%，加成后约 20%。提上来的鱼从优质/普通档扣除，四档总和守恒。',
   }, String(pct(cur.trophy_bonus)));
+
+  const blueField = form.row({
+    key: 'blue_pct', label: '蓝冠鱼概率加成', kind: 'float', min: 0, max: 100, unit: '%',
+    help: '同奖杯思路，把未达蓝冠体重的鱼按概率提到蓝冠档。填 10 = 低档鱼有 10% 被提为蓝冠鱼，'
+      + '同样从较低档位扣除、总和守恒。蓝冠优先于奖杯判定。',
+  }, String(pct(cur.blue_bonus)));
 
   // ---- 内置默认对照 ----
   const hasDefault = cur.default_xp_peak > 0 || cur.default_restore_kind;
@@ -199,8 +219,9 @@ function effectView(cur, rows) {
     h('div', { class: 'grid-2' }, xpField, durField),
     h('div', { class: 'section-title', style: { marginTop: '6px' } }, h('h4', { style: { margin: 0 }, text: '状态恢复（饮料 / 食品 / 药品）' })),
     h('div', { class: 'grid-2' }, restoreKind, restoreAmount),
-    h('div', { class: 'section-title', style: { marginTop: '6px' } }, h('h4', { style: { margin: 0 }, text: '自定义效果（鱼口 / 奖杯率）' })),
+    h('div', { class: 'section-title', style: { marginTop: '6px' } }, h('h4', { style: { margin: 0 }, text: '自定义效果（鱼口 / 奖杯鱼 / 蓝冠鱼）' })),
     h('div', { class: 'grid-2' }, biteField, trophyField),
+    h('div', { class: 'grid-2' }, blueField),
     hasDefault ? h('div', { style: { marginTop: '10px' } },
       h('div', { class: 'small text-2', style: { marginBottom: '6px' }, text: '内置默认对照（仅参考，不会被自动覆盖）' }), info) : null,
   );

@@ -22,6 +22,7 @@ type ConsumableEffectConfig struct {
 	RestoreAmount float64 `json:"restore_amount"`
 	BiteBonus     float64 `json:"bite_bonus"`
 	TrophyBonus   float64 `json:"trophy_bonus"`
+	BlueBonus     float64 `json:"blue_bonus"`
 	Enabled       bool    `json:"enabled"`
 	UpdatedBy     string  `json:"updated_by"`
 	UpdatedAt     int64   `json:"updated_at"`
@@ -37,7 +38,7 @@ type ConsumableEffectBuff struct {
 // ConsumableEffectConfigs 读取全部效果配置（按 category、item_id 排序）。
 func (d *DB) ConsumableEffectConfigs(ctx context.Context) ([]ConsumableEffectConfig, error) {
 	rows, err := d.SQL.QueryContext(ctx, `SELECT item_id,name_zh,category,xp_peak,duration_sec,
-		restore_kind,restore_amount,bite_bonus,trophy_bonus,enabled,updated_by,updated_at
+		restore_kind,restore_amount,bite_bonus,trophy_bonus,blue_bonus,enabled,updated_by,updated_at
 		FROM consumable_effect_config ORDER BY category,item_id`)
 	if err != nil {
 		return nil, err
@@ -48,7 +49,7 @@ func (d *DB) ConsumableEffectConfigs(ctx context.Context) ([]ConsumableEffectCon
 		var c ConsumableEffectConfig
 		var enabled int
 		if err := rows.Scan(&c.ItemID, &c.NameZH, &c.Category, &c.XPPeak, &c.DurationSec,
-			&c.RestoreKind, &c.RestoreAmount, &c.BiteBonus, &c.TrophyBonus, &enabled,
+			&c.RestoreKind, &c.RestoreAmount, &c.BiteBonus, &c.TrophyBonus, &c.BlueBonus, &enabled,
 			&c.UpdatedBy, &c.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -63,10 +64,10 @@ func (d *DB) ConsumableEffectConfigGet(ctx context.Context, itemID string) (Cons
 	var c ConsumableEffectConfig
 	var enabled int
 	err := d.SQL.QueryRowContext(ctx, `SELECT item_id,name_zh,category,xp_peak,duration_sec,
-		restore_kind,restore_amount,bite_bonus,trophy_bonus,enabled,updated_by,updated_at
+		restore_kind,restore_amount,bite_bonus,trophy_bonus,blue_bonus,enabled,updated_by,updated_at
 		FROM consumable_effect_config WHERE item_id=?`, itemID).Scan(
 		&c.ItemID, &c.NameZH, &c.Category, &c.XPPeak, &c.DurationSec,
-		&c.RestoreKind, &c.RestoreAmount, &c.BiteBonus, &c.TrophyBonus, &enabled,
+		&c.RestoreKind, &c.RestoreAmount, &c.BiteBonus, &c.TrophyBonus, &c.BlueBonus, &enabled,
 		&c.UpdatedBy, &c.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
@@ -89,16 +90,16 @@ func (d *DB) ConsumableEffectConfigSet(ctx context.Context, c ConsumableEffectCo
 	}
 	_, err := d.SQL.ExecContext(ctx, `INSERT INTO consumable_effect_config(
 		item_id,name_zh,category,xp_peak,duration_sec,restore_kind,restore_amount,
-		bite_bonus,trophy_bonus,enabled,updated_by,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+		bite_bonus,trophy_bonus,blue_bonus,enabled,updated_by,updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(item_id) DO UPDATE SET
 			name_zh=excluded.name_zh, category=excluded.category,
 			xp_peak=excluded.xp_peak, duration_sec=excluded.duration_sec,
 			restore_kind=excluded.restore_kind, restore_amount=excluded.restore_amount,
 			bite_bonus=excluded.bite_bonus, trophy_bonus=excluded.trophy_bonus,
-			enabled=excluded.enabled, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
+			blue_bonus=excluded.blue_bonus, enabled=excluded.enabled, updated_by=excluded.updated_by, updated_at=excluded.updated_at`,
 		c.ItemID, c.NameZH, c.Category, c.XPPeak, c.DurationSec, c.RestoreKind, c.RestoreAmount,
-		c.BiteBonus, c.TrophyBonus, enabled, c.UpdatedBy, c.UpdatedAt)
+		c.BiteBonus, c.TrophyBonus, c.BlueBonus, enabled, c.UpdatedBy, c.UpdatedAt)
 	return err
 }
 
@@ -110,7 +111,7 @@ func (d *DB) ConsumableEffectConfigDelete(ctx context.Context, itemID string) er
 
 // ConsumableEffectBuffSet 写入/刷新玩家的一条临时效果。
 func (d *DB) ConsumableEffectBuffSet(ctx context.Context, uid int64, kind string, value float64, expiresAt int64) error {
-	if uid <= 0 || (kind != "bite" && kind != "trophy") || value < 0 {
+	if uid <= 0 || (kind != "bite" && kind != "trophy" && kind != "blue") || value < 0 {
 		return ErrConsumableEffectInvalid
 	}
 	_, err := d.SQL.ExecContext(ctx, `INSERT INTO consumable_effect_buff(uid,kind,value,expires_at)
@@ -122,7 +123,7 @@ func (d *DB) ConsumableEffectBuffSet(ctx context.Context, uid int64, kind string
 
 // ConsumableEffectBuffSetTx 事务版写入（吃喝与扣量在同一事务）。
 func ConsumableEffectBuffSetTx(ctx context.Context, tx *sql.Tx, uid int64, kind string, value float64, expiresAt int64) error {
-	if uid <= 0 || (kind != "bite" && kind != "trophy") || value < 0 {
+	if uid <= 0 || (kind != "bite" && kind != "trophy" && kind != "blue") || value < 0 {
 		return ErrConsumableEffectInvalid
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO consumable_effect_buff(uid,kind,value,expires_at)

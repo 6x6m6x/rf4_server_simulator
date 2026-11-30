@@ -24,6 +24,7 @@ type consumableEffectRow struct {
 	RestoreAmount float64 `json:"restore_amount"`
 	BiteBonus     float64 `json:"bite_bonus"`
 	TrophyBonus   float64 `json:"trophy_bonus"`
+	BlueBonus     float64 `json:"blue_bonus"`
 	Enabled       bool    `json:"enabled"`
 	Overridden    bool    `json:"overridden"`
 	UpdatedBy     string  `json:"updated_by"`
@@ -57,7 +58,7 @@ func (s *Server) handleConsumableEffectList(w http.ResponseWriter, r *http.Reque
 			row.Overridden = true
 			row.XPPeak, row.DurationSec = c.XPPeak, c.DurationSec
 			row.RestoreKind, row.RestoreAmount = c.RestoreKind, c.RestoreAmount
-			row.BiteBonus, row.TrophyBonus = c.BiteBonus, c.TrophyBonus
+			row.BiteBonus, row.TrophyBonus, row.BlueBonus = c.BiteBonus, c.TrophyBonus, c.BlueBonus
 			row.Enabled, row.UpdatedBy, row.UpdatedAt = c.Enabled, c.UpdatedBy, c.UpdatedAt
 			if c.NameZH != "" {
 				row.NameZH = c.NameZH
@@ -77,7 +78,7 @@ func (s *Server) handleConsumableEffectList(w http.ResponseWriter, r *http.Reque
 			ItemID: c.ItemID, NameZH: c.NameZH, Category: c.Category,
 			XPPeak: c.XPPeak, DurationSec: c.DurationSec,
 			RestoreKind: c.RestoreKind, RestoreAmount: c.RestoreAmount,
-			BiteBonus: c.BiteBonus, TrophyBonus: c.TrophyBonus,
+			BiteBonus: c.BiteBonus, TrophyBonus: c.TrophyBonus, BlueBonus: c.BlueBonus,
 			Enabled: c.Enabled, Overridden: true, UpdatedBy: c.UpdatedBy, UpdatedAt: c.UpdatedAt,
 		})
 	}
@@ -96,6 +97,7 @@ func (s *Server) handleConsumableEffectSave(w http.ResponseWriter, r *http.Reque
 		RestoreAmount float64 `json:"restore_amount"`
 		BiteBonus     float64 `json:"bite_bonus"`
 		TrophyBonus   float64 `json:"trophy_bonus"`
+		BlueBonus     float64 `json:"blue_bonus"`
 		Enabled       bool    `json:"enabled"`
 	}
 	if err := readJSON(r, &req); err != nil {
@@ -124,7 +126,11 @@ func (s *Server) handleConsumableEffectSave(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if req.TrophyBonus < 0 || req.TrophyBonus > 1 {
-		httpError(w, 400, "奖杯率加成需在 0~1")
+		httpError(w, 400, "奖杯鱼概率加成需在 0~1")
+		return
+	}
+	if req.BlueBonus < 0 || req.BlueBonus > 1 {
+		httpError(w, 400, "蓝冠鱼概率加成需在 0~1")
 		return
 	}
 	// 恢复分类必须与 consumableRestoreTarget 支持的一致：
@@ -138,7 +144,7 @@ func (s *Server) handleConsumableEffectSave(w http.ResponseWriter, r *http.Reque
 		ItemID: itemID, NameZH: strings.TrimSpace(req.NameZH), Category: strings.TrimSpace(req.Category),
 		XPPeak: req.XPPeak, DurationSec: req.DurationSec,
 		RestoreKind: strings.TrimSpace(req.RestoreKind), RestoreAmount: req.RestoreAmount,
-		BiteBonus: req.BiteBonus, TrophyBonus: req.TrophyBonus,
+		BiteBonus: req.BiteBonus, TrophyBonus: req.TrophyBonus, BlueBonus: req.BlueBonus,
 		Enabled: req.Enabled, UpdatedBy: adminOf(r), UpdatedAt: time.Now().Unix(),
 	}
 	if err := s.db.ConsumableEffectConfigSet(r.Context(), c); err != nil {
