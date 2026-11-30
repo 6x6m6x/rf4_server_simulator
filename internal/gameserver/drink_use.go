@@ -118,18 +118,19 @@ func (s *Server) useAlcoholDrink(ctx *Ctx) ([]byte, bool) {
 	// 后台配置优先：未配置的物品回退内置硬编码，空表即原有行为不变。
 	effectCfg, hasEffectCfg := consumableEffectForItem(def.ItemID)
 	rule, isDrink := consumableEffectRule(def.ItemID)
-	restoreKind, restoreOverride, isConsumable := "", 0.0, false
-	if !isDrink {
-		restoreKind, restoreOverride, isConsumable = consumableEffectRestore(def.ItemID)
-		// 状态机总开关关闭时食品/热饮维持旧行为（落回通用 handler，不扣不恢复）。
-		if isConsumable && !cond.Enabled {
-			isConsumable = false
-		}
-		// 健康开关关闭时药品同样旁路：Sorbimax 不扣物也无恢复效果，
-		// 落回通用 handler，避免"吃了白扔"。
-		if isConsumable && restoreKind == "medicine" && !cond.HealthEnabled {
-			isConsumable = false
-		}
+	// 恢复效果独立于酒类判定：酒类同样可以额外配恢复
+	// （例：给 Ruby Diamond 酒加"咖啡的精力恢复"，喝酒既得经验也回精力）。
+	// 纯酒类若没配恢复，consumableRestoreForItem 不命中 → isConsumable=false，
+	// 与原行为完全一致。
+	restoreKind, restoreOverride, isConsumable := consumableEffectRestore(def.ItemID)
+	// 状态机总开关关闭时食品/热饮维持旧行为（落回通用 handler，不扣不恢复）。
+	if isConsumable && !cond.Enabled {
+		isConsumable = false
+	}
+	// 健康开关关闭时药品同样旁路：Sorbimax 不扣物也无恢复效果，
+	// 落回通用 handler，避免"吃了白扔"。
+	if isConsumable && restoreKind == "medicine" && !cond.HealthEnabled {
+		isConsumable = false
 	}
 	if !isDrink && !isConsumable {
 		return nil, false
@@ -162,18 +163,25 @@ func (s *Server) useAlcoholDrink(ctx *Ctx) ([]byte, bool) {
 			return failed(err)
 		}
 		if ok && !consumableRestoreChanges(cur, restoreKind, cond, restoreOverride) {
-			// 该消耗品推不动它负责的状态条：扣物只会白白损失一份物品。
-			// 主食类（食品、以及以饱食为主的可可）在饱食度已满时仍回官服结果码 55
-			// 显示「已吃饱」（satiety-full-reject 的既有语义）；其余
-			// （咖啡精力满/茶舒适满/药品满血）落回通用 4/8 handler，
-			// 物品原样保留、客户端不显示扣物。
-			_ = tx.Rollback()
-			if cur.Secondary >= foodSatietyFullThreshold &&
-				(restoreKind == "food" || restoreKind == "cocoa") {
-				ctx.ReplyOperationResult(operationResultPlayerFull)
-				return nil, true
+			// 状态条推不动。若这瓶还带经验加成或自定义效果（鱼口/奖杯），
+			// 就不能整瓶拒绝——那会连经验一起吞掉；只跳过恢复部分，物品照常消耗。
+			if isDrink || (hasEffectCfg && (effectCfg.BiteBonus > 0 ||
+				effectCfg.TrophyBonus > 0 || effectCfg.BlueBonus > 0)) {
+				isConsumable = false
+			} else {
+				// 纯恢复物品：扣物只会白白损失一份，拒绝使用。
+				// 主食类（食品、以及以饱食为主的可可）在饱食度已满时仍回官服结果码 55
+				// 显示「已吃饱」（satiety-full-reject 的既有语义）；其余
+				// （咖啡精力满/茶舒适满/药品满血）落回通用 4/8 handler，
+				// 物品原样保留、客户端不显示扣物。
+				_ = tx.Rollback()
+				if cur.Secondary >= foodSatietyFullThreshold &&
+					(restoreKind == "food" || restoreKind == "cocoa") {
+					ctx.ReplyOperationResult(operationResultPlayerFull)
+					return nil, true
+				}
+				return nil, false
 			}
-			return nil, false
 		}
 	}
 

@@ -117,7 +117,7 @@ function effectView(cur, rows) {
         xp_peak: pctIn(Number(form.value('xp_peak_pct'))),
         duration_sec: Math.round(Number(form.value('duration_min')) * 60),
         restore_kind: form.value('restore_kind') || '',
-        restore_amount: Number(form.value('restore_amount')) || 0,
+        restore_amount: pctIn(Number(form.value('restore_amount_pct'))),
         bite_bonus: pctIn(Number(form.value('bite_pct'))),
         trophy_bonus: pctIn(Number(form.value('trophy_pct'))),
         blue_bonus: pctIn(Number(form.value('blue_pct'))),
@@ -176,13 +176,14 @@ function effectView(cur, rows) {
 
   const restoreKind = form.row({
     key: 'restore_kind', label: '恢复分类', kind: 'select', options: RESTORE_OPTIONS,
-    help: '决定食用后恢复哪条状态。留空表示不启用恢复效果。',
+    help: '决定食用后恢复哪条状态。留空表示不启用恢复效果。'
+      + '酒类也能配（喝酒同时回状态，经验加成照常生效）。',
   }, cur.restore_kind || '');
 
   const restoreAmount = form.row({
-    key: 'restore_amount', label: '恢复量', kind: 'float', min: 0, max: 1, step: 0.01,
-    help: '按比例填写：0.3 = 恢复 30% 的状态条。留 0 表示沿用服务端全局标定值。',
-  }, String(Number(cur.restore_amount || 0)));
+    key: 'restore_amount_pct', label: '恢复量', kind: 'float', min: 0, max: 100, unit: '%',
+    help: '按满值的百分比填写：30 = 恢复 30% 的状态条。留 0 表示沿用服务端全局标定值。',
+  }, String(pct(cur.restore_amount)));
 
   const biteField = form.row({
     key: 'bite_pct', label: '鱼口加成', kind: 'float', min: 0, max: 100, unit: '%',

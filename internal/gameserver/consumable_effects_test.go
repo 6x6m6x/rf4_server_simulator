@@ -117,3 +117,41 @@ func TestNormalizeConsumableName(t *testing.T) {
 		}
 	}
 }
+
+// 酒类可以同时带经验加成与恢复效果（用户反馈：给酒配"咖啡的精力恢复"不生效）。
+// 修复点：drink_use 的恢复判定不再被 isDrink 阻断。
+func TestConsumableEffectDrinkWithRestore(t *testing.T) {
+	SetConsumableEffects([]store.ConsumableEffectConfig{
+		{ItemID: "rd_red_vine", Category: "wine", XPPeak: .19, DurationSec: 1800,
+			RestoreKind: "coffee", RestoreAmount: .3, Enabled: true},
+	})
+	defer SetConsumableEffects(nil)
+
+	// 经验效果保持。
+	rule, isDrink := consumableEffectRule("rd_red_vine")
+	if !isDrink || rule.Peak != .19 || rule.Duration != 30*time.Minute {
+		t.Fatalf("酒类经验应保持配置值，实际 isDrink=%v %+v", isDrink, rule)
+	}
+	// 恢复效果必须同时可用（这是修复的核心）。
+	kind, override, ok := consumableEffectRestore("rd_red_vine")
+	if !ok || kind != "coffee" || override != .3 {
+		t.Fatalf("酒类应能配置精力恢复，实际 kind=%q override=%v ok=%v", kind, override, ok)
+	}
+}
+
+// 纯酒类未配恢复时必须保持原行为（不误判成可恢复）。
+func TestConsumableEffectDrinkWithoutRestore(t *testing.T) {
+	SetConsumableEffects([]store.ConsumableEffectConfig{
+		{ItemID: "rd_white_vine", Category: "wine", XPPeak: .19, DurationSec: 1800, Enabled: true},
+	})
+	defer SetConsumableEffects(nil)
+
+	if _, _, ok := consumableEffectRestore("rd_white_vine"); ok {
+		t.Fatal("未配恢复的酒类不应被识别为可恢复物品")
+	}
+	// 空表下同样不可恢复。
+	SetConsumableEffects(nil)
+	if _, _, ok := consumableEffectRestore("rd_white_vine"); ok {
+		t.Fatal("内置酒类不应被识别为可恢复物品")
+	}
+}
