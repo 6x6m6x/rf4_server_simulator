@@ -9,7 +9,7 @@
 1. 下载[正式版](https://github.com/OpenFisherCommunity/rf4_server_simulator/releases/latest)中的 Windows x64 ZIP 并完整解压，不要选择 `Source code`。若需体验最新合入的功能，可在[全部发布](https://github.com/OpenFisherCommunity/rf4_server_simulator/releases)中选择 Preview；预览版的功能和风险以该版发布说明为准。完整 zip 已自动嵌入对应通道的最新 OFCL 客户端工具和本机可信的 `bin\join.json`，不需要另外下载客户端包或手工复制。
 2. 阅读包内 `快速开始.txt`。它定义的“启动服务器 → 加入服务器”顺序是该发布包唯一的新手流程；README 和网页指南只做概览。
 3. 双击 `启动服务器.cmd` 或运行 `bin\launcher.exe`，等待自动初始化与健康检查完成，再打开 `http://127.0.0.1:9500/`。这个入口只负责服务端、日志、hosts 切换和管理后台。
-4. 双击 `加入服务器.cmd`（或运行 `bin\join.exe`）登录并启动游戏。本地游玩使用 `127.0.0.1:443`，默认玩家账号为 `player` / `player123`；局域网联机填写服主提供的地址。标准流程由登录器校验服务端配置、准备证书与 hosts，并在需要时请求 UAC；首次未自动找到客户端时按提示选择 `rf4_x64.exe`。不要把 `certs/server.key` 发给其他人。
+4. 双击 `加入服务器.cmd`（或运行 `bin\join.exe`）登录并启动游戏。本地游玩使用 `127.0.0.1:443`。账号优先用管理后台「玩家账号」里建的那个；账号库未命中时，`gateway.login_account` / `login_password`（模板默认 `player` / `player123`）作为旧部署兼容账号仍可登录，**开放到局域网前必须改掉**。局域网联机填写服主提供的地址。标准流程由登录器校验服务端配置、准备证书与 hosts，并在需要时请求 UAC；首次未自动找到客户端时按提示选择 `rf4_x64.exe`。不要把 `certs/server.key` 发给其他人。
 5. 从控制中心进入管理后台。Windows 发布包默认管理员为 `admin` / `admin123`；自行从模板部署时以 `admin.username` 和 `admin.password` 为准。修改默认账号、密码或端口后，需要重启服务端。
 
 普通玩家使用 `加入服务器.cmd` 时不需要手工安装证书或编辑 hosts。若你改用控制中心直接启动游戏，或需要排查安全软件拦截、自定义端口/域名等问题，仍可按[客户端接入](#客户端接入)手动配置；手动添加的 hosts 条目需要手动恢复，不要删除其他程序维护的行。
