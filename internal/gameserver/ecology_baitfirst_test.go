@@ -3,10 +3,14 @@ package gameserver
 import (
 	"context"
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"rf4server/internal/config"
+	baitfirst "rf4server/internal/ecology/baitfirst"
 	"rf4server/internal/ecology/paint"
+	"rf4server/internal/logging"
 	"rf4server/internal/store"
 )
 
@@ -44,7 +48,7 @@ func TestBaitFirstActivityUsesWeatherWhenEcologyOff(t *testing.T) {
 }
 
 func TestBaitFirstCandidateTableAppliesDielOnceInNumerator(t *testing.T) {
-	// 同一组鱼只改昼夜曲线（全 1 → 全 0.5），分子份额与分母都精确减半。
+	// 同一组鱼只改昼夜曲线（全 1 → 全 0.5）：分子份额精确减半，分母不受昼夜影响。
 	run := func(curve string) (map[string]float64, float64) {
 		s, db := seedBaitRuleTest(t)
 		setBaitRuleTunable(t, s, "fish_ecology_enabled", "1")
@@ -83,8 +87,8 @@ func TestBaitFirstCandidateTableAppliesDielOnceInNumerator(t *testing.T) {
 			t.Fatalf("%s diel must enter numerator exactly once: full=%v half=%v", key, fullShare[key], halfShare[key])
 		}
 	}
-	if math.Abs(halfDenom*2-fullDenom) > 1e-9 {
-		t.Fatalf("diel must enter denominator exactly once: full=%v half=%v", fullDenom, halfDenom)
+	if math.Abs(halfDenom-fullDenom) > 1e-9 {
+		t.Fatalf("diel must not enter denominator: full=%v half=%v", fullDenom, halfDenom)
 	}
 }
 
@@ -186,15 +190,54 @@ func TestFishActiveBoostUsesPaintWeightFallback(t *testing.T) {
 	}
 	s.invalidateFishActiveBoosts()
 	boost, rarity, ok := s.fishActiveBoostFor(context.Background(), "rules-test", "c.roach")
-	if !ok || boost != 3 || rarity != 1 {
-		t.Fatalf("paint fallback boost=%v rarity=%d ok=%v, want 3/1/true", boost, rarity, ok)
+	if !ok || boost != 1.5 || rarity != 1 {
+		t.Fatalf("paint fallback boost=%v rarity=%d ok=%v, want 1.5/1/true", boost, rarity, ok)
 	}
 	if boost, _, ok := s.fishActiveBoostFor(context.Background(), "rules-test", "frog"); ok {
 		t.Fatalf("unexpected fallback boost for unconfigured fish: %v", boost)
 	}
 }
 
-func TestFishActiveBoostCacheRefreshesSeededTier(t *testing.T) {
+func TestSetDBRefreshesAutoBoostAfterEcologyInitialization(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fresh-boost.db")
+	db, err := store.OpenWithStatic(path, staticTestDBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	var loc string
+	var weight float64
+	if err := db.SQL.QueryRow(`
+		SELECT loc,CAST(weight AS REAL)
+		  FROM brush_weight_preset
+		 WHERE fish_key='a.sleeper' AND weight>0
+		 LIMIT 1`).Scan(&loc, &weight); err != nil {
+		t.Fatal(err)
+	}
+	srv := NewServer(config.Game{Tunnel: config.Tunnel{PSK: "fresh-boost"}}, logging.Discard(), nil)
+	srv.SetDB(db)
+	var curve string
+	if err := db.SQL.QueryRow(`SELECT COALESCE(diel_curve,'') FROM fish_ecology WHERE fish_key='a.sleeper'`).Scan(&curve); err != nil {
+		t.Fatal(err)
+	}
+	wantBoost, wantRarity := baitfirst.HotspotBoostFor(weight, curve)
+	var boost float64
+	var rarity int64
+	if err := db.SQL.QueryRow(
+		`SELECT boost,rarity_class FROM fish_active_boost WHERE loc=? AND fish_key='a.sleeper'`,
+		loc,
+	).Scan(&boost, &rarity); err != nil {
+		t.Fatal(err)
+	}
+	if boost != wantBoost || rarity != wantRarity {
+		t.Fatalf("fresh DB boost=%v rarity=%d, want %v/%d (curve=%s)", boost, rarity, wantBoost, wantRarity, curve)
+	}
+}
+
+func TestFishActiveBoostCachePreservesManualValue(t *testing.T) {
 	s, db := seedBaitRuleTest(t)
 	p := store.FishPaint{
 		Loc: "克马羚诺也湖", FishKey: "midori_g", Mode: "global",
@@ -203,10 +246,16 @@ func TestFishActiveBoostCacheRefreshesSeededTier(t *testing.T) {
 	if err := db.SaveFishPaint(context.Background(), &p, "test"); err != nil {
 		t.Fatal(err)
 	}
+	// 后台手改行直接读库，不按画笔权重覆盖；自动行会在画笔/生态更新时刷新。
+	if _, err := db.SQL.Exec(`INSERT INTO fish_active_boost(loc,fish_key,boost,rarity_class,source,updated_ts)
+		VALUES(?,?,9,4,'admin',0)
+		ON CONFLICT(loc,fish_key) DO UPDATE SET boost=9, rarity_class=4, source='admin'`, p.Loc, p.FishKey); err != nil {
+		t.Fatal(err)
+	}
 	s.invalidateFishActiveBoosts()
 	boost, rarity, ok := s.fishActiveBoostFor(context.Background(), p.Loc, p.FishKey)
-	if !ok || boost != 12 || rarity != 4 {
-		t.Fatalf("cached default tier boost=%v rarity=%d ok=%v, want 12/4/true", boost, rarity, ok)
+	if !ok || boost != 9 || rarity != 4 {
+		t.Fatalf("cached boost=%v rarity=%d ok=%v, want 9/4/true", boost, rarity, ok)
 	}
 }
 
@@ -247,7 +296,7 @@ func TestBaitFirstEvidenceRetriesAfterLoadFailure(t *testing.T) {
 	}
 }
 
-// 底层分母函数只按传入基准叠昼夜。
+// 底层分母函数只按传入基准权重直接求和。
 func TestBaitFirstDenominatorBaseIgnoresPointModifiers(t *testing.T) {
 	s, _ := seedBaitRuleTest(t)
 	ctx := context.Background()
@@ -261,6 +310,10 @@ func TestBaitFirstDenominatorBaseIgnoresPointModifiers(t *testing.T) {
 	// 传入大基准时按原样求和。
 	if got2 := s.baitFirstDenominatorBase(ctx, fishRollContext{now: time.Now()}, []string{"c.roach", "frog"}, []float64{300, 1}); math.Abs(got2-301) > 1e-9 {
 		t.Fatalf("denom base=%v, want 301 (原样基准和)", got2)
+	}
+	// 手算核对：在场鱼 7+35+12=54，不叠任何昼夜系数。
+	if got4 := s.baitFirstDenominatorBase(ctx, fishRollContext{now: time.Now()}, []string{"ruffe_n", "bream", "frog"}, []float64{7, 35, 12}); math.Abs(got4-54) > 1e-9 {
+		t.Fatalf("denom base=%v, want 54 (7+35+12)", got4)
 	}
 	// 无效/禁用权重不计入分母。
 	if got3 := s.baitFirstDenominatorBase(ctx, fishRollContext{now: time.Now()}, []string{"c.roach", "frog"}, []float64{0, -5}); got3 != 0 {

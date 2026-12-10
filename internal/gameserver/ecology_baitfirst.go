@@ -13,8 +13,8 @@ import (
 // 饵优先发鱼：只替换「饵入水 → 选定鱼种」这一段。
 // 纯计算在 internal/ecology/baitfirst；本文件负责接入名册/权重/饵效证据/环境因子。
 //
-// 概率口径：分母是本格在场鱼基准权重和 × 昼夜；分子是候选鱼当前实际权重，
-// 同样含这一份昼夜，再叠加环境、窝料、钓组各一次修正。
+// 概率口径：分母是本格在场鱼基础权重之和；分子是候选鱼当前实际权重，
+// 昼夜、环境、窝料、钓组各作用一次修正。
 
 type baitFirstEvidenceRow struct {
 	Bait     string
@@ -196,7 +196,7 @@ func (s *Server) lureOnlyFish(fishKey string) bool {
 }
 
 // baitFirstDielWeight 返回当前时刻该鱼的昼夜活跃度；生态关闭时中性。
-// 分母与本格候选真实权重共用本函数。
+// 该系数只进入候选分子，不进入概率分母。
 func (s *Server) baitFirstDielWeight(ctx context.Context, c fishRollContext, key string) float64 {
 	if s.tunableF("fish_ecology_enabled", 0) != 1 {
 		return 1
@@ -205,15 +205,13 @@ func (s *Server) baitFirstDielWeight(ctx context.Context, c fishRollContext, key
 	return fishDielWeight(s.cachedFishEcology(ctx, c, key), hour)
 }
 
-// baitFirstDenominatorBase 按昼夜权重对传入的基准权重求和。
-// 传入的基准已完成手涂格筛选；昼夜与后台诊断接口同口径，生态开启时叠 fishDielWeight（profile.Enabled 不参与分母）。
+// baitFirstDenominatorBase 对传入的基准权重直接求和；昼夜只在分子侧作用一次。
+// 传入的基准已完成手涂格筛选，后台诊断接口共用同一口径。
 func (s *Server) baitFirstDenominatorBase(ctx context.Context, c fishRollContext, keys []string, wts []float64) float64 {
-	return ExportedBaitFirstDenomSum(keys, wts, func(key string) float64 {
-		return s.baitFirstDielWeight(ctx, c, key)
-	})
+	return ExportedBaitFirstDenomSum(keys, wts)
 }
 
-// baitFirstPointDenominator 返回本格在场鱼的基准权重和 × 昼夜，作为抽鱼分母。
+// baitFirstPointDenominator 返回本格在场鱼的基础权重之和，作为抽鱼分母。
 // 只经手涂格筛选：WeightAt=0 的本格不出，-1 保留为全域鱼。
 // 咬钩门、区域名册折算、热点、窝料、环境、食性等修正都不进分母，由分子链路各应用一次。
 func (s *Server) baitFirstPointDenominator(ctx context.Context, c fishRollContext, statLoc string, keys []string, wts []float64) float64 {
@@ -223,7 +221,7 @@ func (s *Server) baitFirstPointDenominator(ctx context.Context, c fishRollContex
 
 // baitFirstCandidateTable 构造当前点位的四表候选与份额，供落饵整表抽鱼和
 // 三档检查点单档抽鱼复用，保证两处口径完全一致。
-// 返回值 denomBase 是本格在场鱼基准权重和（只叠昼夜），
+// 返回值 denomBase 是本格在场鱼基础权重和，
 // 分子是会吃饵候选的 Weight×Chance。
 func (s *Server) baitFirstCandidateTable(ctx context.Context, c fishRollContext, statLoc string, bonus fishingSkillBonus) ([]baitfirst.Candidate, []float64, map[string]baitfirst.Candidate, float64, bool) {
 	if s.DB == nil || statLoc == "" || len(c.baits) == 0 {

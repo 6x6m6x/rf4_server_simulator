@@ -5,10 +5,17 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+
+	baitfirst "rf4server/internal/ecology/baitfirst"
+)
+
+const (
+	autoFishActiveBoostPrefix = "fish_config_all"
+	autoFishActiveBoostSource = "fish_config_all_20261202_tier6_8_15"
 )
 
 // FishActiveBoost 是一条 (水域,鱼种) 的活跃倍率配置：按权重稀有度分档，
-// 极其罕见(权重1~5)×3、罕见(6~12)×6、普通(13+)×12（2026-12-02 重设）。作为判鱼/生成活跃区
+// 基础值 6/8/15 再除该鱼昼夜曲线四项和，结果作为固定值落库。作为判鱼/生成活跃区
 // 的持久真源，与 3 天重掷的 temp_weight 快照解耦。
 type FishActiveBoost struct {
 	Loc         string
@@ -45,7 +52,7 @@ func (d *DB) FishActiveBoostInfoFor(ctx context.Context, loc, fishKey string) (b
 	if err == nil {
 		if strings.HasPrefix(source, "fish_config_all") {
 			if weight, ok := d.fishWeightForBoost(ctx, loc, fishKey); ok {
-				boost, rarityClass = defaultFishActiveBoost(weight)
+				boost, rarityClass = d.defaultFishActiveBoost(ctx, loc, fishKey, weight)
 			}
 		}
 		return boost, rarityClass, source, true
@@ -57,8 +64,8 @@ func (d *DB) FishActiveBoostInfoFor(ctx context.Context, loc, fishKey string) (b
 	if !ok {
 		return 0, 0, "", false
 	}
-	boost, rarityClass = defaultFishActiveBoost(weight)
-	return boost, rarityClass, "fish_config_all_20261202_tier3_6_12", true
+	boost, rarityClass = d.defaultFishActiveBoost(ctx, loc, fishKey, weight)
+	return boost, rarityClass, "fish_config_all_20261202_tier6_8_15", true
 }
 
 // SetFishActiveBoost 写入/更新单条 (水域,鱼种) 的活跃倍率，供后台画笔逐鱼编辑。
@@ -112,13 +119,50 @@ func (d *DB) fishWeightForBoost(ctx context.Context, loc, fishKey string) (float
 	return weight, err == nil && weight > 0
 }
 
-func defaultFishActiveBoost(weight float64) (boost float64, rarityClass int64) {
-	switch {
-	case weight <= 5:
-		return 3, 1
-	case weight <= 12:
-		return 6, 2
-	default:
-		return 12, 4
+// fishDielCurveForBoost 按鱼种读昼夜曲线；查不到返回空串，由 DielCurveSum 回落到四项和 4。
+func (d *DB) fishDielCurveForBoost(ctx context.Context, fishKey string) string {
+	var raw string
+	if err := d.SQL.QueryRowContext(ctx,
+		`SELECT COALESCE(diel_curve,'') FROM fish_ecology WHERE fish_key=?`, fishKey).Scan(&raw); err != nil {
+		return ""
 	}
+	return raw
+}
+
+func (d *DB) defaultFishActiveBoost(ctx context.Context, loc, fishKey string, weight float64) (boost float64, rarityClass int64) {
+	return baitfirst.HotspotBoostFor(weight, d.fishDielCurveForBoost(ctx, fishKey))
+}
+
+// refreshAutoFishActiveBoostTx 按当前画笔权重和昼夜曲线刷新一条自动倍率。
+// 后台手改过的行 source 不是 fish_config_all*，必须保持原值。
+func (d *DB) refreshAutoFishActiveBoostTx(ctx context.Context, tx *sql.Tx, loc, fishKey string, weight float64) error {
+	var curve string
+	err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(diel_curve,'') FROM fish_ecology WHERE fish_key=?`, fishKey).Scan(&curve)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	boost, rarityClass := baitfirst.HotspotBoostFor(weight, curve)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO fish_active_boost(loc,fish_key,boost,rarity_class,source,updated_ts)
+		VALUES(?,?,?,?,?,strftime('%s','now'))
+		ON CONFLICT(loc,fish_key) DO UPDATE SET
+			boost=excluded.boost,
+			rarity_class=excluded.rarity_class,
+			source=excluded.source,
+			updated_ts=excluded.updated_ts
+		WHERE fish_active_boost.source LIKE ?`,
+		loc, fishKey, boost, rarityClass, autoFishActiveBoostSource, autoFishActiveBoostPrefix+"%")
+	return err
+}
+
+// RecomputeAutoFishActiveBoosts 在生态档案初始化或升级后重算系统自动倍率。
+// 新库迁移发生在 fish_ecology 种子之前，因此启动阶段必须再执行一次。
+func (d *DB) RecomputeAutoFishActiveBoosts(ctx context.Context) error {
+	body, err := migrationsFS.ReadFile("migrations/00105_recompute_fish_active_boost.sql")
+	if err != nil {
+		return err
+	}
+	_, err = d.SQL.ExecContext(ctx, string(body))
+	return err
 }
