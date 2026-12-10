@@ -15,7 +15,7 @@
 ```text
 OFCL 仓库 Release/Preview
         │  产出 OFCL-<version>-windows-amd64.zip
-        │  （只含客户端工具；规范见 OFCL 仓库 docs/ 下的 packaging.md，待 PR #32 合入）
+        │  （只含客户端工具；规范见 OFCL 仓库 docs/packaging.md）
         ↓
 rf4ss 的 build-release.sh / build-preview.sh
         │  通过 OFCL_RELEASE_TOKEN 下载上面的包
@@ -45,7 +45,7 @@ rf4ss 仓库，不要手工把两个仓库的文件混在一个目录里发出�
 | `launcher.exe` / `join.exe` / `join-config-key.exe` | 构建 | 只嵌入 |
 | 服务端程序（`seed`/`gameserver`/`gateway`/`admin`） | 不构建 | 构建 |
 | `bin/join.json` 与 `certs/join-config.key` 的生成 | 不生成 | 生成 |
-| 数据库迁移的执行 | 只调用 `seed.exe` 触发初始化（不做备份/回滚，见下） | 实现迁移 |
+| 数据迁移保护 | 冷启动前备份 `data/`，库损坏时清理旁路、重试并回滚；调用 `seed.exe` 执行迁移 | 实现迁移与静态导入 |
 | `快速开始.txt` / `启动服务器.cmd` | 不生成 | 生成 |
 | 完整 Windows 包 | 不产出 | 产出 |
 
@@ -96,8 +96,9 @@ rf4_server_simulator-<version>-windows-amd64/
 **`data/` 与 `logs/` 都不在发布包里**，它们是运行时才出现的目录：
 
 - `data/`：由 `seed`/各进程在首次启动后生成（`rf4server.db` 主库、`-wal`/`-shm`
-  旁路文件）。本仓库自己写的备份只有 `data/backups/records/`（渔获记录备份，
-  `internal/store/record_restore.go`），**不是**迁移快照——迁移备份尚在 OFCL PR #31。
+  旁路文件）。本仓库会写 `data/backups/records/`（渔获记录备份，
+  `internal/store/record_restore.go`）；OFCL launcher 还会在冷启动迁移前写
+  `data/backups/data-<UTC时间>/` 迁移快照与 `manifest.json`，保留最近 3 份。
 - `logs/`：各进程启动后自行创建，用于排查问题。
 
 `build-release.sh` 出包前会检查并拒绝 `rf4server.db`、`*.db-wal`、`*.db-shm`；
@@ -115,7 +116,7 @@ rf4_server_simulator-<version>-windows-amd64/
 | `certs/server.crt`、`certs/server.key` | 同上，openssl 自签名 | **必须有** | **禁止**（可能已被你重新生成） |
 | `certs/join-config.key` | `tools/stage_ofcl_package.py` | **必须有** | **禁止** |
 | `bin/join.json` | `tools/stage_ofcl_package.py`（由上面私钥推出公钥） | **必须有** | **禁止** |
-| `data/` 及 `-wal`/`-shm`、`data/backups/` | `seed` 与各进程 | **不能有**（脚本只拒 `rf4server.db`/`*.db-wal`/`*.db-shm`，`backups/` 需人工确认） | **禁止**（玩家存档与账号） |
+| `data/` 及 `-wal`/`-shm`、`data/backups/` | `seed`、各进程与 launcher 数据保护 | **不能有**（脚本只拒 `rf4server.db`/`*.db-wal`/`*.db-shm`，`backups/` 需人工确认） | **禁止**（玩家存档、账号与迁移快照） |
 | `logs/` | 各进程启动后自建 | **不能有**（脚本不检查，人工确认） | **禁止**（含本机路径与报错细节） |
 | `bin/.rf4-join/` | `join.exe` 运行时缓存 | **不能有** | **禁止** |
 | `%LOCALAPPDATA%\rf4-join\` | `join.exe` 登录凭据（`login.bin`、证书缓存） | 不在包内 | 与本机用户绑定，不随包 |
@@ -133,15 +134,11 @@ rf4_server_simulator-<version>-windows-amd64/
 
 正确做法是分发官方 Release 产物，不要分发自己跑过的目录——**这是唯一可靠的防线**。
 
-`join.exe` 的运行时缓存里包含登录态（`%LOCALAPPDATA%\rf4-join\login.bin` 等）。
-当前 OFCL 主线（`cmd/join/runtime_config.go` 的 `runtimeCacheCandidates`）把
-`exe/.rf4-join` 列为最后一档兜底候选，用户缓存目录不可写时凭据可能落到
-`bin\.rf4-join\`，跟着包一起走。
-
-OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目录、
-启动时 `purgeExeLocalSecrets` 清理残留、`tools/package-launcher.ps1` 打包前后清
-`.rf4-join`），见 OFCL PR #31 / #32；**在它们合入并发布之前，不要把这层防护当成
-既有事实**。
+`join.exe` 的登录令牌与证书只写本机用户缓存（主落点为
+`%LOCALAPPDATA%\rf4-join\`），凭据目录候选**不包含** `exe/.rf4-join`。启动时会
+清理旧版残留在可执行文件目录里的登录凭据，OFCL 打包脚本也会在打包前后清
+`.rf4-join`。这层防护降低误分发风险，但不改变下面的红线：运行过的完整目录仍然
+包含本机配置、证书或存档，不能整包转发。
 
 ### 红线 2：不要转发改动过的 `config.yaml`、`certs/`、`data/`
 
@@ -172,15 +169,20 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 1. 完全退出旧版
 2. 解压新版，先不要启动
 3. 把旧版 data/ 复制进新版目录
-4. 删掉新版 data/ 里残留的 rf4server.db-wal / -shm
+4. 不要手工删 data/ 里的 rf4server.db-wal / -shm
 5. 启动，等它自动迁移
 ```
 
 原因：新版启动过一次就会留下 WAL 旁路文件；Windows 复制文件夹是合并语义，
-不会清理它们，旧主库配新旁路文件就崩。
+不会清理它们，旧主库配新旁路文件可能崩。
 
-启动器**不会**替你清理旁路文件、也不会备份或回滚：这套 `internal/dataguard` 方案
-仍在 OFCL PR #31，尚未合入发布。所以顺序必须自己守住，升级前自己留一份 `data/` 副本。
+launcher 冷启动迁移前会把整份 `data/` 备份到 `data/backups/data-<UTC时间>/`
+（含 `manifest.json`，保留最近 3 份）；备份失败会中止迁移。只有 `seed` 明确报
+数据库镜像损坏时，才清理 `rf4server.db-wal`/`-shm` 并自动重试一次；仍失败则用
+快照回滚。正常重启不会重复备份，也不会无条件删 WAL。
+
+迁移失败时如果检测到外部服务端仍在运行，launcher 不会自动回滚，以免覆盖正在写入
+的库；快照会保留在 `data/backups/`，确认服务端全部退出后再人工恢复。
 
 ### 红线 5：不要改 `bin/join.json`
 
@@ -220,7 +222,7 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 2. **对外交付或发布时，只从 GitHub Release 取产物**，不要用本地拼装目录；
    本地联调可以用 `tools/run-local.ps1`（见第一节的例外）。
 3. 改配置前先备份 `config.yaml`。
-4. 升级前先自己备份整个 `data/` —— 启动器不会自动备份。
+4. 升级前确认磁盘空间足够；launcher 冷启动迁移会自动快照 `data/`，备份失败会中止迁移。
 5. 部署后验证：`http://127.0.0.1:9500/admin/` 可打开、三个组件都 running。
 6. 报告里写明：版本号、commit、配置文件路径、data 备份位置。
 
@@ -234,9 +236,8 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 5. **禁止**为了「先跑通」跳过证书校验、配置签名校验或账号校验。
 6. **禁止**修改 `bin/join.json`、`certs/join-config.key`。
 7. **禁止**把 `server_data/` 从旧版本复制过来。
-8. **禁止**删掉 `data/backups/`（里面是渔获记录备份，`backups/records/`）。
-   升级回滚只能依靠你自己事前留的 `data/` 副本——launcher 不会自动备份
-   （`internal/dataguard` 仍在 OFCL PR #31，未合入）。
+8. **禁止**删掉 `data/backups/`。其中 `data-<UTC时间>/` 是迁移前快照，
+   `records/` 是渔获记录备份；两者都是故障恢复依据。
 9. **禁止**在没有明确授权时把服务器暴露到公网（443/9341 会直接对外）。
 
 ### 判断「这算不算合规操作」

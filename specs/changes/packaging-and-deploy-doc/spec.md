@@ -66,15 +66,18 @@ WAL 旁路文件的因果关系为 `[推断]`（依据是 `data/rf4server.db-wal
 - `seed.exe` 禁令限定为「完整包 + `启动服务器.cmd`/`launcher.exe`」路径，
   不覆盖 `docs/deploy.md`「初始化数据」的源码手动流程（那里要求先跑
   `bin\seed.exe -config config.yaml`）。
-- `join.exe` 凭据落点：以 OFCL 当前主线为准（`cmd/join/runtime_config.go` 的
-  `runtimeCacheCandidates` 仍把 `exe/.rf4-join` 作为最后一档兜底），
-  OFCL PR #31 的 `resolveSecretCacheDir` / `purgeExeLocalSecrets` 与 PR #32 的
-  `tools/package-launcher.ps1` 清理**尚未合入**，文档按「未合入」写，
-  不把它们当成既有防护。
+- `join.exe` 凭据落点按 OFCL PR #31 合入后的行为写：登录令牌与证书只走
+  `secretCacheCandidates`，候选里不含 `exe/.rf4-join`；启动时由
+  `purgeExeLocalSecrets` 清理旧版本残留在可执行文件目录里的凭据。PR #32 的
+  `tools/package-launcher.ps1` 还会在打包前后清理 `.rf4-join`。
+- 数据迁移保护按 OFCL PR #31 合入后的行为写：launcher 冷启动调用 `seed.exe`
+  前先备份整份 `data/` 到 `data/backups/data-<UTC时间>/`；备份失败中止迁移；
+  仅在迁移明确报数据库镜像损坏时才清理 `-wal`/`-shm` 并重试一次，仍失败则回滚。
 - 玩家侧 `快速开始.txt` 生成模板（`.github/scripts/stage-windows-quickstart.sh`）
   同步同一口径：原「不要分享 config.yaml、certs\\」改为
   「发布包必须自带的别删 / 自己跑过改过的别再转发」，并把两仓库职责边界
   与「不要分享 data」拆成独立红线，避免用户在删掉必需文件与转发私钥之间二选一。
+  升级章节不再教用户手工删 `-wal`/`-shm`，改为说明 launcher 的自动快照、重试与回滚。
 - 契约测试 `.github/scripts/test-stage-windows-quickstart.sh` 随文案更新断言；
   同时把 CRLF 断言从 `awk 'sub(/\r$/, "")'` 换成 `tr -cd '\r'` 计数——
   awk 以文本模式读文件时会在记录分隔处吞掉 CR，`sub(/\r$/)` 永不命中
@@ -105,7 +108,8 @@ WAL 旁路文件的因果关系为 `[推断]`（依据是 `data/rf4server.db-wal
   `docs/deploy.md` 的实际行为一致；自检清单里没有「要求删掉发布必需文件」的条目。
 - 玩家文案契约：`bash .github/scripts/test-stage-windows-quickstart.sh` 断言
   stable/preview 两种通道下 `快速开始.txt` 都包含新红线口径、`启动服务器.cmd`
-  全 CRLF。本地实测该脚本通过（`stage-windows-quickstart: stable/preview ok`）。
+  全 CRLF，并正向锁住自动快照、重试、回滚和“不要手工删 WAL”的口径。
+  本地实测该脚本通过（`stage-windows-quickstart: stable/preview ok`）。
 - 实机验证：本轮未做真实出包（未跑 `build-release.sh`，它需要 OFCL 包与
   `OFCL_RELEASE_TOKEN`）。自检清单待一次真实 Release/Preview 出包核对。
 
@@ -127,8 +131,14 @@ WAL 旁路文件的因果关系为 `[推断]`（依据是 `data/rf4server.db-wal
   - `[事实]` `certs/join-config.key` 与 `bin/join.json` 由
     `tools/stage_ofcl_package.py` 成对生成。
   - `[事实]` `build-release.sh` 出包前拒绝 `rf4server.db` / `*.db-wal` / `*.db-shm`。
-  - `[事实]` OFCL 当前主线 `runtimeCacheCandidates` 仍含 `exe/.rf4-join` 候选；
-    `resolveSecretCacheDir` 只存在于 OFCL PR #31（未合入）。
+  - `[事实]` OFCL PR #31 的 `secretCacheCandidates` 不含 `exe/.rf4-join`，
+    且 `purgeExeLocalSecrets` 会清理旧版凭据残留。
+  - `[事实]` OFCL PR #31 的 launcher 在 `prepareServer` 中迁移前备份 `data/`；
+    数据库损坏时清理旁路并重试一次，失败后回滚快照。
+  - `[事实]` OFCL PR #32 新增仓库内打包规范 `packaging.md`，并将快速开始正文统一到
+    `tools/quickstart.txt`。
   - `[推断]` 事故 1（收包人登进打包者账号）的成因即凭据随 exe 目录分发；
     与 OFCL 侧 `secret_purge` 提交的诊断一致。
+- 跨仓顺序：本文按 OFCL PR #31/#32 合入后的行为编写；后续完整包必须使用已包含
+  这两个 PR 的 OFCL 版本，避免 rf4ss 文案先于客户端工具生效。
 - 未验证：真实局域网多机部署与一次完整出包，仍是未验证项。
