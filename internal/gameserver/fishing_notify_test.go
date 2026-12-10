@@ -233,6 +233,98 @@ func TestFishHookedEscapeSplitsByF0(t *testing.T) {
 	}
 }
 
+// lure_spit_chat=1 时 f0=1 叼住吐出会补一条吐饵提示（默认关，保持官方静默），
+// 但仍不计 escapes、不改写鱼猎脱钩补偿——播报只是让玩家看见事件，
+// 统计口径不能被从未挂牢的鱼污染。
+//
+// 文案必须与真脱钩区分（能力契约 settlement-and-idempotency §3）：官方模板表
+// 没有吐饵载体，复用脱钩通道会给出误导性提示，玩家也分不清「咬饵没咬钩」
+// 与「搏鱼期跑鱼」。因此即便 fish_escape_taunt=0，也不得回退官方模板 7。
+func TestLureSpitChatBroadcastsWithoutCountingEscape(t *testing.T) {
+	srv, db := newRigTestServer(t)
+
+	const (
+		loc  = "hunt-test"
+		spot = uint64(7)
+	)
+	sess, gc := newTunnelProbe(t, srv)
+	seed := &fishHuntState{
+		UID: sess.Userid, Loc: loc, Spot: spot,
+		BigMiss: 2, CompFish: 2, CompGrade: 3,
+		CompUntil: float64(time.Now().Add(time.Hour).Unix()),
+	}
+	srv.saveFishHuntState(context.Background(), seed)
+	setWeatherTestTunable(t, srv, "lure_spit_chat", "1")
+
+	st := srv.stateFor(sess.Userid)
+	st.mu.Lock()
+	st.CastActive = true
+	st.Hooked = true
+	st.Loc, st.Spot = loc, spot
+	st.Pending = &RolledFish{Species: "g_tench", WeightG: 6300, Grade: 4}
+	st.mu.Unlock()
+
+	tree := proto.Args524(proto.Obj("lhicjpmglbo", 0,
+		proto.Field{Op: "U32", Num: ptrU64(1)}))
+	if _, ok := hFishingLeft(miscCtx(sess, 14, 12, tree)); !ok {
+		t.Fatal("14/12 f0=1 未处理")
+	}
+
+	env := awaitPushEnvelope(t, gc)
+	if env.Main != 24 || env.Sub != 27 {
+		t.Fatalf("lure_spit_chat=1 时叼住吐出应走 24/27，实得 %d/%d", env.Main, env.Sub)
+	}
+	if !bytes.Contains(env.Body, []byte("又吐了")) {
+		t.Fatalf("推送缺少吐饵文案: %x", env.Body)
+	}
+	if bytes.Contains(env.Body, []byte("跑掉了")) {
+		t.Fatalf("叼住吐出不得复用真脱钩文案: %x", env.Body)
+	}
+	dec, _, err := proto.DecodeValue(env.Body, 0, srv.Table())
+	if err != nil {
+		t.Fatalf("推送 body 不可解码: %v", err)
+	}
+	if got := dec.Items[0].Field(0).Num; got == nil || *got != 3 {
+		t.Fatalf("叼住吐出播报应走蓝色模板 3，实得 %v", got)
+	}
+	if got := counterValue(t, db, sess.Userid, "escapes"); got != 0 {
+		t.Fatalf("叼住吐出不计 escapes，实得 %d", got)
+	}
+	hunt := srv.loadFishHuntState(context.Background(), sess.Userid, loc, spot)
+	if hunt.BigMiss != 2 || hunt.CompFish != 2 || hunt.CompGrade != 3 {
+		t.Fatalf("叼住吐出不应改写鱼猎脱钩补偿，实得 BigMiss=%d CompFish=%d CompGrade=%d",
+			hunt.BigMiss, hunt.CompFish, hunt.CompGrade)
+	}
+
+	// 关掉嘲讽（官方模板模式）也不得把吐饵播成「鱼脱钩了」：官方模板表没有
+	// 吐饵载体，回退模板 7 就是契约里禁止的误导性提示。
+	setWeatherTestTunable(t, srv, "fish_escape_taunt", "0")
+	sess2, gc2 := newTunnelProbe(t, srv)
+	st2 := srv.stateFor(sess2.Userid)
+	st2.mu.Lock()
+	st2.CastActive = true
+	st2.Hooked = true
+	st2.Pending = &RolledFish{Species: "g_tench", WeightG: 547}
+	st2.mu.Unlock()
+	if _, ok := hFishingLeft(miscCtx(sess2, 14, 12, tree)); !ok {
+		t.Fatal("14/12 f0=1 未处理")
+	}
+	env2 := awaitPushEnvelope(t, gc2)
+	if env2.Main != 24 || env2.Sub != 27 {
+		t.Fatalf("嘲讽关闭时叼住吐出仍应走 24/27，实得 %d/%d", env2.Main, env2.Sub)
+	}
+	if !bytes.Contains(env2.Body, []byte("又吐了")) {
+		t.Fatalf("嘲讽关闭时仍应播吐饵文案: %x", env2.Body)
+	}
+	dec2, _, err := proto.DecodeValue(env2.Body, 0, srv.Table())
+	if err != nil {
+		t.Fatalf("推送 body 不可解码: %v", err)
+	}
+	if got := dec2.Items[0].Field(0).Num; got == nil || *got != 3 {
+		t.Fatalf("嘲讽关闭后不得回退官方脱钩模板 7，仍应为蓝色模板 3，实得 %v", got)
+	}
+}
+
 // 未知 f0 兜底分支（f0=7 =「无钓组」终态语义，非脱钩）在已中鱼时
 // 保持保守播报：无法确认客户端状态机路径时按真脱钩处理，宁播勿漏。
 func TestFishUnknownFrameHookedStillBroadcasts(t *testing.T) {
