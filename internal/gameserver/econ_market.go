@@ -1972,7 +1972,8 @@ var slotWearKey = map[int64]string{
 }
 
 // wearRigForCatch 在 14/4 成功后降低钓组各组件的耐久。
-// 4/5 重建以 item.durability 列为准，更新该列即可同步字段。
+// 必须走 persistItemDurability：只更新 item.durability 列不会推进版本戳，
+// 客户端 4/22 按版本比较跳过配置替换，搏鱼仍用未磨损的旧强度（issue #573）。
 func (s *Server) wearRigForCatch(ctx context.Context, rigGUID string) {
 	if rigGUID == "" || s.DB == nil {
 		return
@@ -1997,14 +1998,17 @@ func (s *Server) wearRigForCatch(ctx context.Context, rigGUID string) {
 		if err != nil || row == nil {
 			continue
 		}
-		newD := math.Max(0.0, row.Durability-amount)
-		if math.Abs(newD-row.Durability) < 1e-9 {
+		before := row.Durability
+		newD := math.Max(0.0, before-amount)
+		if math.Abs(newD-before) < 1e-9 {
 			continue
 		}
-		if err := s.DB.SetItemDurability(ctx, row.GUID, newD); err == nil {
-			s.log.Info("钓获磨损", "guid", shortGUID(row.GUID),
-				"类别", key, "耐久", fmt.Sprintf("%.4f->%.4f", row.Durability, newD))
+		if err := s.persistItemDurability(ctx, row, newD); err != nil {
+			s.log.Warn("钓获磨损写库失败", "guid", shortGUID(row.GUID), "err", err)
+			continue
 		}
+		s.log.Info("钓获磨损", "guid", shortGUID(row.GUID),
+			"类别", key, "耐久", fmt.Sprintf("%.4f->%.4f", before, newD))
 	}
 }
 
