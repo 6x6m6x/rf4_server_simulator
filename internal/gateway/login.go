@@ -850,13 +850,6 @@ func (s *LoginServer) parseLoginForm(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBody)
 	bodyErr := r.ParseForm()
 
-	// login_token.php 是免密续登路径，只从 URL query 读取 token；
-	// 下面的凭据告警针对账号密码登录的 login/password，token 路径不适用。
-	// 跳过可避免成功续登却留下「将按来源地址分配 UID」的假告警。
-	if strings.Contains(r.URL.Path, "login_token.php") {
-		return
-	}
-
 	// query 的转义错误会被 ParseForm 静默吞掉（出错的那一对参数直接丢弃），
 	// 与有没有 body 无关，也不体现在它返回的错误里，所以要单独判一次。
 	// 两处错误来源不同、排查方向也不同，必须用不同文案分开报。
@@ -869,6 +862,18 @@ func (s *LoginServer) parseLoginForm(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("登录请求的参数解析失败，出错的参数已被丢弃",
 			"remote", r.RemoteAddr, "path", r.URL.Path,
 			"content_type", r.Header.Get("Content-Type"), "err", bodyErr)
+	}
+
+	// login_token.php 是免密续登路径，只从 URL query 读取 token；
+	// 下面的账号密码告警不适用于它，但上面的 query 解析错误仍要保留。
+	if strings.Contains(r.URL.Path, "login_token.php") {
+		return
+	}
+
+	// login=return2 是旧客户端显式请求按来源地址分配 UID 的兼容路径，
+	// 不是「凭据不完整」，不要为它制造假告警。
+	if strings.TrimSpace(r.URL.Query().Get("login")) == "return2" {
+		return
 	}
 
 	hasBody := r.ContentLength != 0 || len(r.TransferEncoding) > 0

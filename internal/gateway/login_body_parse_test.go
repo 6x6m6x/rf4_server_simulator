@@ -18,6 +18,10 @@ func newTestLogger(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug}))
 }
 
+func newWarnTestLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn}))
+}
+
 // 这组用例钉住 handleLogin 的「静默退化」不再回来：凭据解析不到时
 // 必须落拒绝或至少留痕，而不是无声退回按来源 IP 分配 UID。
 
@@ -291,6 +295,140 @@ func TestLoginTokenBodyRejected(t *testing.T) {
 	_ = sessResp.Body.Close()
 	if strings.Contains(string(bodyRaw), `success="true"`) {
 		t.Fatalf("body 送 token 不应续登成功，响应=%.160s", string(bodyRaw))
+	}
+}
+
+// TestLoginTokenPathSkipsOnlyCredentialWarnings token 路径不能出现账号密码假告警，
+// 但 query 编码错误仍必须留痕。
+func TestLoginTokenPathSkipsOnlyCredentialWarnings(t *testing.T) {
+	srv, db := startJoinTestGateway(t)
+	ctx := context.Background()
+	acc, err := db.CreateAccount(ctx, store.AccountInput{
+		Username: "123", PasswordSHA1: sha1Hex("pass123"), CreatedBy: "admin",
+	}, 1001001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := NewToken(acc.Userid)
+	if err := srv.store.(*SQLiteStore).SaveToken(ctx, tok,
+		TokenInfo{Userid: acc.Userid, IssuedAt: 1, Region: "CN"}, 3600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("成功续登不误报账号密码告警", func(t *testing.T) {
+		var buf captureWarns
+		srv.log = newWarnTestLogger(&buf)
+		resp, err := joinTestClient().Get("https://" + srv.Addr() +
+			"/login_token.php?token=" + url.QueryEscape(tok))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if !strings.Contains(string(raw), `success="true"`) {
+			t.Fatalf("query 送 token 应续登成功，响应=%.160s", string(raw))
+		}
+		if buf.contains("凭据不完整") || buf.contains("凭据不会被采用") {
+			t.Fatalf("token 路径不应产生账号密码告警；实际日志=%q", buf.all())
+		}
+	})
+
+	t.Run("query 编码错误仍告警", func(t *testing.T) {
+		var buf captureWarns
+		srv.log = newWarnTestLogger(&buf)
+		resp, err := joinTestClient().Get("https://" + srv.Addr() + "/login_token.php?token=%zz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if !buf.contains("URL query 解析失败") {
+			t.Fatalf("token 路径的 query 编码错误必须留痕；实际日志=%q", buf.all())
+		}
+		if buf.contains("凭据不完整") || buf.contains("凭据不会被采用") {
+			t.Fatalf("token 路径不应产生账号密码告警；实际日志=%q", buf.all())
+		}
+	})
+}
+
+// TestGameLoginQueryCredentialsWithJSONBodyNotWarned query 凭据完整时，
+// 即使附带一个无法解析的 JSON body，也不能误报「凭据不会被采用」。
+func TestGameLoginQueryCredentialsWithJSONBodyNotWarned(t *testing.T) {
+	srv, db := startJoinTestGateway(t)
+	acc, err := db.CreateAccount(context.Background(), store.AccountInput{
+		Username: "234", PasswordSHA1: sha1Hex("pass234"), CreatedBy: "admin",
+	}, 1001002)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf captureWarns
+	srv.log = newWarnTestLogger(&buf)
+
+	query := url.Values{
+		"login":    {"234"},
+		"password": {sha1Hex("pass234")},
+	}.Encode()
+	req, err := http.NewRequest(http.MethodPost,
+		"https://"+srv.Addr()+"/login.php?"+query, strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := joinTestClient().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !strings.Contains(string(raw), fmt.Sprintf("<userid>%d</userid>", acc.Userid)) {
+		t.Fatalf("query 凭据应绑定账号 UID=%d，响应=%.160s", acc.Userid, string(raw))
+	}
+	if buf.contains("凭据不会被采用") {
+		t.Fatalf("query 凭据可用时不应误报凭据未采用；实际日志=%q", buf.all())
+	}
+}
+
+// TestGameLoginRawQueryNotLogged query 解析错误日志只记录键名和长度，
+// 不能把 password 等价物或完整 raw query 写进新增告警。
+func TestGameLoginRawQueryNotLogged(t *testing.T) {
+	srv, _ := startJoinTestGateway(t)
+	var buf captureWarns
+	srv.log = newWarnTestLogger(&buf)
+
+	resp, err := joinTestClient().Get("https://" + srv.Addr() +
+		"/login.php?login=234&password=deadbeef&x=%zz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+
+	if !buf.contains("URL query 解析失败") {
+		t.Fatalf("query 编码错误必须告警；实际日志=%q", buf.all())
+	}
+	if !buf.contains("raw_query_len") {
+		t.Fatalf("query 告警应记录长度而不是原文；实际日志=%q", buf.all())
+	}
+	if buf.contains("password=deadbeef") || buf.contains("&x=%zz") {
+		t.Fatalf("query 告警不得泄漏 raw query 原文；实际日志=%q", buf.all())
+	}
+}
+
+// TestGameLoginReturn2NotWarned return2 是显式设备身份兼容路径，
+// 不是凭据不完整，不能产生账号密码告警。
+func TestGameLoginReturn2NotWarned(t *testing.T) {
+	srv, _ := startJoinTestGateway(t)
+	var buf captureWarns
+	srv.log = newWarnTestLogger(&buf)
+
+	resp, err := joinTestClient().Get("https://" + srv.Addr() + "/login.php?login=return2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if buf.contains("凭据不完整") {
+		t.Fatalf("return2 兼容路径不应误报凭据不完整；实际日志=%q", buf.all())
 	}
 }
 

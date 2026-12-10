@@ -365,12 +365,19 @@ default:
 query 错误不论有没有 body 都会报，因为 `ParseForm` 会静默丢弃出错的那一对参数。
 
 token 不在上述判断内：免密续登只接受 URL query 的 token，body 里的 token 不参与。
+token 路径的 query 编码错误仍会记录「登录 URL query 解析失败」，只是不再误报
+登录凭据不完整。
+
+`login=return2` 是旧客户端显式请求「按来源地址分配 UID」的兼容路径，不算凭据不完整，
+不会产生上述告警。
 
 回归测试见 `internal/gateway/game_login_accounts_test.go`（body/query 两种传法、
-错密码拒绝、query 优先、空 query 回退 body）与
+错密码拒绝、query 优先）与
 `internal/gateway/login_body_parse_test.go`（空白 query、chunked、字段名不符、
-凭据不完整（query 与 body 两路）、query 转义错误含带 body 与不带 body、
-body 超限的来源区分、token 不接受 body、以及完整凭据/无凭据字段均不误报）。
+空 query/纯空白 query 回退 body、凭据不完整（query 与 body 两路）、query 转义错误
+含带 body 与不带 body、body 超限的来源区分、token 不接受 body、token 路径
+不产生账号密码假告警、`return2` 兼容路径不误报、日志不包含 raw query 原文，
+以及完整凭据/无凭据字段均不误报）。
 
 ---
 
