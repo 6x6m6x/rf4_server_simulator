@@ -2,7 +2,9 @@
 
 Status: done
 
-<!-- 验证：文档与本轮评审修正已完成；待真实出包一次验证自检清单后可改 done。 -->
+<!-- 文档与评审修正已完成，Status 置 done。遗留：真实出包（build-release.sh
+     需要 OFCL 包 + OFCL_RELEASE_TOKEN）尚未跑，自检清单待一次真实 Release/Preview
+     核对；这是未验证项，不阻塞本文档交付。 -->
 
 ## Problem Statement
 

@@ -45,7 +45,7 @@ rf4ss 仓库，不要手工把两个仓库的文件混在一个目录里发出�
 | `launcher.exe` / `join.exe` / `join-config-key.exe` | 构建 | 只嵌入 |
 | 服务端程序（`seed`/`gameserver`/`gateway`/`admin`） | 不构建 | 构建 |
 | `bin/join.json` 与 `certs/join-config.key` 的生成 | 不生成 | 生成 |
-| 数据库迁移的执行 | 只做备份/回滚 | 实现迁移 |
+| 数据库迁移的执行 | 只调用 `seed.exe` 触发初始化（不做备份/回滚，见下） | 实现迁移 |
 | `快速开始.txt` / `启动服务器.cmd` | 不生成 | 生成 |
 | 完整 Windows 包 | 不产出 | 产出 |
 
@@ -191,7 +191,8 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 
 ### 红线 6：走完整包 + launcher 流程时，不要手工跑 `seed.exe`
 
-**后果**：与 launcher 的备份/回滚逻辑打架，可能留下不一致状态。
+**后果**：与 launcher 的监督流程抢同一次初始化，可能两个进程同时迁移、
+留下不一致状态。
 
 这条只约束**完整 Windows 包 + `启动服务器.cmd`/`launcher.exe`** 的路径：
 `seed.exe` 由 launcher 在启动时自动调用（`prepareServer`），需要重新初始化就用
@@ -233,7 +234,9 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 5. **禁止**为了「先跑通」跳过证书校验、配置签名校验或账号校验。
 6. **禁止**修改 `bin/join.json`、`certs/join-config.key`。
 7. **禁止**把 `server_data/` 从旧版本复制过来。
-8. **禁止**删掉 `data/backups/`（那是回滚的唯一依靠）。
+8. **禁止**删掉 `data/backups/`（里面是渔获记录备份，`backups/records/`）。
+   升级回滚只能依靠你自己事前留的 `data/` 副本——launcher 不会自动备份
+   （`internal/dataguard` 仍在 OFCL PR #31，未合入）。
 9. **禁止**在没有明确授权时把服务器暴露到公网（443/9341 会直接对外）。
 
 ### 判断「这算不算合规操作」
