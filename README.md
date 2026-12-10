@@ -40,7 +40,7 @@
 1. 前往 [Releases](https://github.com/OpenFisherCommunity/rf4_server_simulator/releases/latest)，下载名称以 `windows-amd64.zip` 结尾的发布包，完整解压；不要选择 `Source code`。
 2. 准备 **4.0.25034** 客户端。解压后的 `快速开始.txt` 是该版本唯一的新手操作顺序，README 只说明选择路径。
 3. 双击 `启动服务器.cmd`（等价于运行 `bin\launcher.exe`），等待[本地控制中心](http://127.0.0.1:9500/)就绪。这个入口只负责初始化、启动和监管服务端，不会替你登录游戏。
-4. 双击 `加入服务器.cmd`（等价于运行 `bin\join.exe`）。本地游玩使用 `127.0.0.1:443`，默认玩家账号 `player` / `player123`；局域网联机则填写服主提供的地址。登录器会准备证书、hosts 和游戏会话并启动客户端，UAC 提示出现时请允许；首次未自动找到客户端时，请按提示选择 `rf4_x64.exe`。
+4. 双击 `加入服务器.cmd`（等价于运行 `bin\join.exe`）。本地游玩使用 `127.0.0.1:443`。账号优先用管理后台「玩家账号」里建的那个；账号库未命中时 `gateway.login_account` / `login_password`（模板默认 `player` / `player123`）作为兼容账号仍可登录，开放到局域网前必须改掉；局域网联机则填写服主提供的地址。登录器会准备证书、hosts 和游戏会话并启动客户端，UAC 提示出现时请允许；首次未自动找到客户端时，请按提示选择 `rf4_x64.exe`。
 5. 需要管理角色或玩法参数时，从控制中心进入管理后台：`http://127.0.0.1:9500/admin/`。Windows 完整包默认管理员为 `admin` / `admin123`。
 
 想体验最近合入的功能，可在[全部发布](https://github.com/OpenFisherCommunity/rf4_server_simulator/releases)中选择标记为 **Pre-release** 的 Preview。预览版更新更快，也可能包含尚待充分验证的改动。更新前请备份存档和配置，详见[数据与备份](docs/deploy.md#数据)。

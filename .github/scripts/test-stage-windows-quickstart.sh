@@ -26,6 +26,16 @@ check_case() {
   # 否则服主会以为默认账号已失效而不去改 login_password。
   grep -Fq "login_password" "${quickstart}"
   grep -Fq "仍然可以登录" "${quickstart}"
+  grep -Fq "上线前必须改掉" "${quickstart}"
+  # 文案不得声称启动器会自动备份/回滚 data（OFCL PR #31 未合入，main 上无此行为）。
+  grep -Fq "不会" "${quickstart}"
+  grep -Fq "备份" "${quickstart}"
+  if grep -Fq "会自动备份" "${quickstart}"; then
+    echo "quickstart 断言了未合入的自动备份行为: $(grep -n '会自动备份' "${quickstart}")" >&2
+    return 1
+  fi
+  # logs 不在发布包里，必须标注「不随包」。
+  grep -Fq "不随包" "${quickstart}"
   grep -Fq "发布包必需，勿删" "${quickstart}"
   grep -Fq "不要分享 data" "${quickstart}"
   grep -Fq "先复制再启动新版" "${quickstart}"

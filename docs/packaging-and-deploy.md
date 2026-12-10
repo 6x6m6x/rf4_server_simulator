@@ -1,7 +1,7 @@
 # 打包与部署规范（打包/部署前必读）
 
 > 这份文档给**打包/部署的人或 AI** 看。看完你应该知道：文件在哪、哪些是发布必需的、
-> 哪些一碰就出事。每条红线后面写的后果都是真实发生过的。
+> 哪些一碰就出事。红线后的后果分两类：已发生的事故，以及按现有实现必然导致的风险。
 >
 > 本文只描述**现状**与**禁止项**；为什么这么定，见
 > [specs/changes/packaging-and-deploy-doc/spec.md](../specs/changes/packaging-and-deploy-doc/spec.md)。
@@ -15,7 +15,7 @@
 ```text
 OFCL 仓库 Release/Preview
         │  产出 OFCL-<version>-windows-amd64.zip
-        │  （只含客户端工具；规范见 OFCL 仓库 docs/packaging.md）
+        │  （只含客户端工具；规范见 OFCL 仓库 docs/ 下的 packaging.md，待 PR #32 合入）
         ↓
 rf4ss 的 build-release.sh / build-preview.sh
         │  通过 OFCL_RELEASE_TOKEN 下载上面的包
@@ -66,9 +66,15 @@ rf4_server_simulator-<version>-windows-amd64/
 ├── config.yaml                 ← 发布流水线由 config.example.yaml 派生（发布必需）
 ├── config.example.yaml         ← 配置模板
 ├── version.json                ← 发布通道与版本信息
-├── ofcl-package.json           ← OFCL 包清单：版本、提交、入口
+├── ofcl-package.json           ← OFCL 包清单：release tag、包名、sha256、入口
 ├── README.md / LICENSE         ← 仓库根文档
-├── docs/                       ← 仓库文档副本（docs/*.md）
+├── README-OFCL.md              ← OFCL 自带的 README（嵌入时改名，仅当 OFCL 包内有）
+├── LICENSE-OFCL                ← OFCL 自带的 LICENSE（嵌入时改名，仅当 OFCL 包内有）
+├── OFCL-快速开始.txt            ← OFCL 自带的快速开始（嵌入时改名，可能不存在）
+├── OFCL-发布说明.md             ← OFCL 自带的发布说明（嵌入时改名，可能不存在）
+├── docs/
+│   ├── ...                     ← 仓库文档副本（docs/*.md）
+│   └── OFCL-join-exe.md        ← OFCL 的 join 说明（嵌入时改名，可能不存在）
 ├── bin/
 │   ├── seed.exe                ← 建库/迁移；launcher 自动调用（手动流程见红线 6）
 │   ├── gameserver.exe          ← 游戏逻辑
@@ -90,7 +96,8 @@ rf4_server_simulator-<version>-windows-amd64/
 **`data/` 与 `logs/` 都不在发布包里**，它们是运行时才出现的目录：
 
 - `data/`：由 `seed`/各进程在首次启动后生成（`rf4server.db` 主库、`-wal`/`-shm`
-  旁路文件、`data/backups/` 迁移前快照）。
+  旁路文件）。本仓库自己写的备份只有 `data/backups/records/`（渔获记录备份，
+  `internal/store/record_restore.go`），**不是**迁移快照——迁移备份尚在 OFCL PR #31。
 - `logs/`：各进程启动后自行创建，用于排查问题。
 
 `build-release.sh` 出包前会检查并拒绝 `rf4server.db`、`*.db-wal`、`*.db-shm`；
@@ -172,7 +179,8 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 原因：新版启动过一次就会留下 WAL 旁路文件；Windows 复制文件夹是合并语义，
 不会清理它们，旧主库配新旁路文件就崩。
 
-启动器会自动处理（清理旁路文件后重试一次 + 失败回滚），但**顺序仍然要守住**。
+启动器**不会**替你清理旁路文件、也不会备份或回滚：这套 `internal/dataguard` 方案
+仍在 OFCL PR #31，尚未合入发布。所以顺序必须自己守住，升级前自己留一份 `data/` 副本。
 
 ### 红线 5：不要改 `bin/join.json`
 
@@ -208,9 +216,10 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 ### 必须做
 
 1. **先确认版本与通道**：stable 还是 preview，对应哪个 git tag。
-2. **只从 GitHub Release 取产物**，不要用本地拼装目录。
+2. **对外交付或发布时，只从 GitHub Release 取产物**，不要用本地拼装目录；
+   本地联调可以用 `tools/run-local.ps1`（见第一节的例外）。
 3. 改配置前先备份 `config.yaml`。
-4. 升级前先备份整个 `data/`（`launcher` 也会自动备份一份）。
+4. 升级前先自己备份整个 `data/` —— 启动器不会自动备份。
 5. 部署后验证：`http://127.0.0.1:9500/admin/` 可打开、三个组件都 running。
 6. 报告里写明：版本号、commit、配置文件路径、data 备份位置。
 
@@ -245,6 +254,7 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 | --- | --- | --- |
 | 用户怎么用、注意事项 | `快速开始.txt`（由 `.github/scripts/stage-windows-quickstart.sh` 生成） | README 里塞操作步骤 |
 | 完整包文件落点、发布红线、AI 打包约束 | 本文件 | `快速开始.txt`（太长没人看） |
+| 玩家侧红线 | `快速开始.txt` 第四节 | 本文件（编号与玩家侧不同，交叉引用请带文件与节名） |
 | 发布流水线的实现与 secret | [打包与 OFCL 嵌入](release.md) | 各处零散注释 |
 | OFCL 客户端工具自己的打包规则 | OFCL 仓库 `docs/` 下的 `packaging.md` | 本文件（会漂移） |
 | 升级顺序与故障修复 | OFCL 仓库的「跨版本升级与数据迁移」 | 各处零散注释 |
@@ -266,7 +276,8 @@ OFCL 侧已有对应方案（`resolveSecretCacheDir` 从候选里剔除 exe 目�
 [ ] 快速开始.txt 存在且包含红线章节
 [ ] server_data/static.sqlite3 是本版本自带的
 [ ] version.json 的版本与 git tag / 通道一致
-[ ] ofcl-package.json 的 git_commit 与 OFCL 侧一致
+[ ] ofcl-package.json 的 source_release_tag 与 OFCL 侧一致，
+    source_asset_sha256 与所用 OFCL zip 一致
 [ ] README.md、LICENSE、docs/、发布说明.md 都在（stage_preview.py 与 release 脚本负责）
 ```
 

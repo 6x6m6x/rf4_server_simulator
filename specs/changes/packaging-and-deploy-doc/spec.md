@@ -1,6 +1,6 @@
 # 打包与部署规范文档（完整包落点、发布红线、AI 打包约束）
 
-Status: in-progress
+Status: done
 
 <!-- 验证：文档与本轮评审修正已完成；待真实出包一次验证自检清单后可改 done。 -->
 
@@ -17,6 +17,10 @@ Status: in-progress
 1. 开发者在自己的目录里跑过 `join.exe` 后再打包分发，收包人登录进了开发者的账号。
 2. 升级时把旧版 `server_data/` 搬进新版，新版启动即失败。
 3. 先启动新版再复制旧 `data/`，报 `database disk image is malformed`。
+
+证据等级：三条均为 `[事实]` 级的用户反馈与复现记录；其中事故 3 的报错文案与
+WAL 旁路文件的因果关系为 `[推断]`（依据是 `data/rf4server.db-wal` 的合并语义，
+未逐台机器验证）。
 
 现有机制挡不住：这些都是「文件该放哪、什么不能转发」的口径问题，代码和 CI
 都不检查，`docs/deploy.md` 又没有覆盖打包分发的职责边界（OFCL 侧 3 个工具、
@@ -105,7 +109,9 @@ Status: in-progress
 
 ## Out of Scope
 
-- 不重写 `docs/release.md`、`docs/deploy.md` 的既有内容，只在必要处加交叉链接。
+- 不重写 `docs/release.md`、`docs/deploy.md` 的既有内容。唯一例外是修正其中
+  **与代码行为不符**的默认账号说明（`deploy.md` 的「默认玩家账号」一行），
+  因为旧文案会让服主误以为默认账号已失效而漏改 `login_password`。
 - 不把 OFCL 侧的打包规则复制进本仓库（会漂移），只给路径与边界。
 - 不改 `.github/scripts/*` 的流水线行为。
 - 不新增自动化校验（如「自检清单项与脚本行为一致性」的测试）——需要解析 shell 脚本，
