@@ -1965,7 +1965,13 @@ var wearPerCatch = map[string]float64{
 	"default": 0.0006, // 其它组件
 }
 
-// slotWearKey 将组件槽位映射到磨损类别。
+// slotWearKey 是历史槽位序号（1~8）到磨损类别的映射，与生产槽位不一致：
+// 生产 rig_component.slot 写的是品类码（serverdb.go:521；投影见 rigops.go:840/855），
+// 实测轮(6)→lure 0.0008，主线(11)/钩(12)/拟饵(17)/浮漂(28)→default 0.0006；
+// 竿是父级，不在组件投影里，不走这张表。
+// 另外本函数只被未注册的 fishingEnd 调用，线上 14/4 磨损走 prepareCatchWear
+// （catch_settlement.go，已写字段并推进版本戳），因此这张表的错位只影响休眠路径。
+// 对齐键位会改动磨损扣减量，属独立问题，不在 #573（版本戳）修复范围内。
 var slotWearKey = map[int64]string{
 	1: "line", 2: "line", 3: "hook", 4: "bait", 5: "float",
 	6: "lure", 7: "lure", 8: "lure",

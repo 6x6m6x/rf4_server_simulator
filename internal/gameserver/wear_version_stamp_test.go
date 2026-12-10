@@ -6,6 +6,8 @@ import (
 )
 
 // 回归（issue #573）：磨损落库必须同时写字段树并推进版本戳 adhajflcpcd。
+// 线上 14/4 磨损走 catch_settlement.prepareCatchWear（已满足该条件）；
+// 本文件覆盖线上前导受力磨损，以及当前休眠的旧钓获磨损路径。
 //
 // 客户端处理 4/22 时按物品标识找到现有配置，只有配置版本更高才替换
 // （docs/analysis-client-fight-equipment-evidence-2026-12-05.md §4）；
@@ -68,8 +70,9 @@ func mountRigForWearTest(t *testing.T, srv *Server, uid int64, itemIDs ...string
 	return rod.GUID, mounted
 }
 
-// TestCatchWearBumpsItemVersionStamp 钉住 14/4 钓获磨损：耐久下降必须推进版本戳，
-// 否则客户端按版本比较跳过配置替换，搏鱼继续用未磨损的旧强度。
+// TestCatchWearBumpsItemVersionStamp 钉住钓获磨损写入：耐久下降必须推进版本戳。
+// 注意 wearRigForCatch 当前只被未注册的 fishingEnd 调用（线上 14/4 走
+// catch_settlement.prepareCatchWear），本用例防的是该休眠路径重新接线后回归。
 func TestCatchWearBumpsItemVersionStamp(t *testing.T) {
 	srv, _ := newRigTestServer(t)
 	ctx := context.Background()
