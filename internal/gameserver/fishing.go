@@ -3625,6 +3625,15 @@ func (s *Server) onRodBiteTimerTicket(uid int64, st *FishState, ticket fishingTi
 		s.log.Info("咬钩到点但竿上无饵，按空竿处理", "rod", shortGUID(rodGUID))
 		return
 	}
+	// 海钓接口水层阈值：实时水层低于 marine_layer_bite_min_layer 时本轮不开口。
+	// 放在 GM 武装分支之后、判鱼之前，整杆骰子、检查点与逐钩路径都不会绕过。
+	if s.marineLayerBelowBiteMinLocked(st) {
+		s.log.Info("海钓水层未达接口阈值，本轮不开口", "rod", shortGUID(st.GearGuid),
+			"rig_type", st.RigType, "水层", st.MarineLayer, "阈值", s.marineLayerBiteMinLayer())
+		s.emptyWeatherBiteLocked(sess, st, now)
+		st.mu.Unlock()
+		return
+	}
 	// 路亚空轮到点：按独立间隔重抽整组饵效；仍未抽中则继续重排。
 	lureHit, lureStillEmpty := s.rerollBaitFirstLureLocked(sess, st, now)
 	if lureStillEmpty {
@@ -4163,6 +4172,35 @@ func (s *Server) notifyFishEscape(sess *Session, f *RolledFish, reason string) {
 	// 服务端无法把重量插到句子中间。想让重量紧跟鱼名，只能把鱼名放到句尾：
 	//   "这都能跑！你的 稀有 丁鱵" + 客户端追加 " 1.5 千克"
 	text := fmt.Sprintf(s.chatText(msgFishEscapedTaunt), tier, name, s.chatText(taunt), s.chatEscapeReason(reason))
+	sess.pushChatProbe(27, 3, "", fishTVKv(text, weight))
+}
+
+// notifyLureSpit 路亚叼住吐出（14/12 f0=1，咬饵未咬钩）的可选播报。
+//
+// 与真脱钩播报刻意分成两条路径：官方模板表（4/5/6/7/10/30）没有「吐饵」载体，
+// 复用 notifyFishEscape 会把从未挂牢的鱼播成跑鱼、玩家也分不清「咬饵没咬钩」
+// 和「搏鱼期跑鱼」（能力契约 settlement-and-idempotency §3）。这里只发一条
+// 蓝色 KV 自由文案，说的是「叼了一口饵又吐了」，重量照旧走键 2 由客户端追加。
+// 不计 escapes、不触发大鱼脱钩补偿——那些口径只属于真脱钩。
+func (s *Server) notifyLureSpit(sess *Session, f *RolledFish) {
+	if s == nil || sess == nil || f == nil {
+		return
+	}
+	weight := int64(0)
+	if f.WeightG > 0 {
+		weight = f.WeightG
+	}
+	name := s.speciesChatName(s.dbCtx(), f.Species)
+	if name == "" {
+		name = f.Species
+	}
+	tier := ""
+	if f.Grade >= 4 {
+		tier = s.chatText(msgEscapeSuperTrophy)
+	} else if f.Grade == 3 {
+		tier = s.chatText(msgEscapeTrophy)
+	}
+	text := fmt.Sprintf(s.chatText(msgLureSpit), tier, name)
 	sess.pushChatProbe(27, 3, "", fishTVKv(text, weight))
 }
 

@@ -45,6 +45,7 @@ const G = {
       ['pace_groundbait_floor', t('admin.tuning.t1142'), t('admin.tuning.sec_19'), 3, 'float', t('admin.tuning.sec'), 0, 600],
       ['pace_groundbait_gain', t('admin.tuning.t1145'), t('admin.tuning.t1146'), 0.62, 'float', '', 0, 1],
       ['pace_groundbait_min_factor', t('admin.tuning.min_16'), t('admin.tuning.t1148'), 0.35, 'float', '', 0, 1],
+      ['marine_layer_bite_min_layer', t('admin.tuning.marine_layer_bite_min_layer'), t('admin.tuning.marine_layer_bite_min_layer_desc'), 0, 'float', '', 0, 1],
     ],
   },
   bait: {
@@ -125,6 +126,7 @@ const G = {
     main: [
       ['fish_escape_taunt', t('admin.tuning.t1241'), t('admin.tuning.close_2'), 1, 'bool'],
       ['fish_hooked_chat', t('admin.tuning.hint_3'), t('admin.tuning.fish_4'), 0, 'bool'],
+      ['lure_spit_chat', t('admin.tuning.lure_spit_chat'), t('admin.tuning.lure_spit_chat_help'), 0, 'bool'],
     ],
   },
 };
