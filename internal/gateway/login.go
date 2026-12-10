@@ -850,13 +850,21 @@ func (s *LoginServer) parseLoginForm(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBody)
 	bodyErr := r.ParseForm()
 
+	// login_token.php 是免密续登路径，只从 URL query 读取 token；
+	// 下面的凭据告警针对账号密码登录的 login/password，token 路径不适用。
+	// 跳过可避免成功续登却留下「将按来源地址分配 UID」的假告警。
+	if strings.Contains(r.URL.Path, "login_token.php") {
+		return
+	}
+
 	// query 的转义错误会被 ParseForm 静默吞掉（出错的那一对参数直接丢弃），
 	// 与有没有 body 无关，也不体现在它返回的错误里，所以要单独判一次。
 	// 两处错误来源不同、排查方向也不同，必须用不同文案分开报。
 	if queryErr := queryParseError(r); queryErr != nil {
 		s.log.Warn("登录 URL query 解析失败，出错的参数已被丢弃",
 			"remote", r.RemoteAddr, "path", r.URL.Path,
-			"raw_query", r.URL.RawQuery, "err", queryErr)
+			"query_keys", queryKeys(r.URL.Query()),
+			"raw_query_len", len(r.URL.RawQuery), "err", queryErr)
 	} else if bodyErr != nil {
 		s.log.Warn("登录请求的参数解析失败，出错的参数已被丢弃",
 			"remote", r.RemoteAddr, "path", r.URL.Path,
@@ -871,6 +879,11 @@ func (s *LoginServer) parseLoginForm(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case len(r.PostForm) == 0:
 			// body 一点表单都没解析出来（JSON、chunked 畸形、超限等）。
+			// 但 query 里可能有完整凭据（如老客户端把 login/password 放 query），
+			// 此时登录会成功绑定账号，不能留下「凭据不会被采用」的假告警。
+			if hasUsableCredentials(r) {
+				return
+			}
 			s.log.Warn("登录请求带 body 但未解析出表单字段，凭据不会被采用",
 				"remote", r.RemoteAddr, "path", r.URL.Path,
 				"content_type", r.Header.Get("Content-Type"),

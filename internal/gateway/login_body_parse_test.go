@@ -505,7 +505,7 @@ func TestGameLoginBodyTooLargeErrorMessageSource(t *testing.T) {
 		"password": {sha1Hex("pass234")},
 		"pad":      {strings.Repeat("x", 9<<10)},
 	}
-	resp, err := joinTestClient().PostForm("https://"+srv.Addr()+"/login.php", body)
+	resp, err := joinTestClient().PostForm("https://"+srv.Addr()+"/login.php?version=4.0.25034", body)
 	if err != nil {
 		t.Fatal(err)
 	}
