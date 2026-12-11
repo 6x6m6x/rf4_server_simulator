@@ -2,8 +2,10 @@ package gameserver
 
 import (
 	"context"
+	"math"
 	"strconv"
 	"testing"
+	"time"
 
 	"rf4server/internal/logging"
 	"rf4server/internal/proto"
@@ -172,5 +174,153 @@ func TestQualificationMarine8502CountsFishNotSpecies(t *testing.T) {
 	}
 	if len(states[8502].Counted) != 3 || states[8502].CompletedTS == 0 {
 		t.Fatal("three trophy catches of the same species must complete 8502")
+	}
+}
+
+// 海钓底部钓组（55–60）不属于路亚族：14/7 的 f1/f10 仍必须进入资格绝对深度，
+// 否则 8401/8503 的 ≥120m 判定只能退回 17/12 钓棚或 3m 模型。
+func TestQualificationMarineBottomRigUsesMeasuredDepth(t *testing.T) {
+	srv, db := newDetachTestServer(t)
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	sess := newProbeSess(srv)
+	ctx := &Ctx{Sess: sess, Log: logging.Discard()}
+	st := srv.stateFor(sess.Userid)
+	st.mu.Lock()
+	st.RigType = 58 // 天平钓组，非 rigTypeLureFamily
+	st.CastActive = true
+	st.DepthCM = 300 // 17/12 钓棚小值，不得覆盖实测
+	st.mu.Unlock()
+
+	fields := make([]proto.Field, 11)
+	for i := range fields {
+		fields[i] = proto.Field{Op: "U32", Num: ptrU64(0)}
+	}
+	fields[1] = proto.Field{Op: "U32", Num: ptrU64(uint64(math.Float32bits(float32(-195))))}
+	fields[5] = proto.Field{Op: "U32", Num: ptrU64(0x800)}
+	fields[3] = proto.Field{Op: "STR", Str: strPtr(evLocNorthSea)}
+	fields[10] = proto.Field{Op: "U32", Num: ptrU64(uint64(math.Float32bits(float32(215))))}
+	if _, ok := hFishingStep(&Ctx{Sess: sess, Main: 14, Sub: 7,
+		Tree: proto.Args524(proto.Obj("lobemkloehp", 0, fields...)), DecodeOK: true, Log: logging.Discard()}); !ok {
+		t.Fatal("14/7 未处理")
+	}
+
+	st.mu.Lock()
+	depthCM := marineCatchDepthCMLocked(st, 300)
+	st.mu.Unlock()
+	if depthCM != 19500 {
+		t.Fatalf("底部钓组 195m 的资格深度 = %d，期望 19500", depthCM)
+	}
+
+	// 底部钓组 f1 语义尚未由实机抓包确认；缺帧不能清掉最后一次有效值。
+	fields[1] = proto.Field{Op: "U32"}
+	if _, ok := hFishingStep(&Ctx{Sess: sess, Main: 14, Sub: 7,
+		Tree: proto.Args524(proto.Obj("lobemkloehp", 0, fields...)), DecodeOK: true, Log: logging.Discard()}); !ok {
+		t.Fatal("14/7 缺 f1 帧未处理")
+	}
+	st.mu.Lock()
+	retainedDepthCM := st.LureDepthCM
+	st.mu.Unlock()
+	if retainedDepthCM != 19500 {
+		t.Fatalf("底部钓组缺 f1 后应保留 19500，得到 %d", retainedDepthCM)
+	}
+
+	// 异常负值同样不能当作离水清空。
+	fields[1] = proto.Field{Op: "U32", Num: ptrU64(uint64(math.Float32bits(float32(-999))))}
+	if _, ok := hFishingStep(&Ctx{Sess: sess, Main: 14, Sub: 7,
+		Tree: proto.Args524(proto.Obj("lobemkloehp", 0, fields...)), DecodeOK: true, Log: logging.Discard()}); !ok {
+		t.Fatal("14/7 异常 f1 帧未处理")
+	}
+	st.mu.Lock()
+	retainedDepthCM = st.LureDepthCM
+	st.mu.Unlock()
+	if retainedDepthCM != 19500 {
+		t.Fatalf("底部钓组异常 f1 后应保留 19500，得到 %d", retainedDepthCM)
+	}
+
+	// 明确的离水帧才清零，避免把异常/缺帧与收线混淆。
+	fields[1] = proto.Field{Op: "U32", Num: ptrU64(uint64(math.Float32bits(float32(1))))}
+	if _, ok := hFishingStep(&Ctx{Sess: sess, Main: 14, Sub: 7,
+		Tree: proto.Args524(proto.Obj("lobemkloehp", 0, fields...)), DecodeOK: true, Log: logging.Discard()}); !ok {
+		t.Fatal("14/7 离水帧未处理")
+	}
+	st.mu.Lock()
+	clearedDepthCM := st.LureDepthCM
+	st.mu.Unlock()
+	if clearedDepthCM != 0 {
+		t.Fatalf("底部钓组离水后应清零，得到 %d", clearedDepthCM)
+	}
+
+	// 海钓路亚同样以实测为准：17/12 的小值不得覆盖 14/7 的 195m。
+	lure := &FishState{RigType: 50, LureDepthCM: 19500, DepthCM: 300}
+	if got := marineCatchDepthCMLocked(lure, 300); got != 19500 {
+		t.Fatalf("海钓路亚实测深度被覆盖为 %d，期望 19500", got)
+	}
+
+	ev := qualificationEvent{
+		Kind: qevFishLanded, CatchGUID: "marine-bottom-195", Species: "atl_cod",
+		Grade: 3, DepthCM: depthCM, LocLevel: evLocNorthSea,
+	}
+	changed := srv.evaluateQualifications(ctx, ev)
+	if len(changed[8401].Counted) != 1 {
+		t.Fatalf("8401 应计数 1，得到 %d", len(changed[8401].Counted))
+	}
+	if len(changed[8503].Counted) != 1 {
+		t.Fatalf("8503 应计数 1，得到 %d", len(changed[8503].Counted))
+	}
+
+	// 非海钓不得被 LureDepthCM 改写口径。
+	freshwater := &FishState{RigType: 5, LureDepthCM: 19500, DepthCM: 300}
+	if got := marineCatchDepthCMLocked(freshwater, 250); got != 250 {
+		t.Fatalf("非海钓 fallback = %d，期望 250", got)
+	}
+}
+
+// 咬钩快照是本次修复的真正回归点：GM 武装与普通判鱼都必须把 14/7 实测
+// 深度写入 pending 鱼，不能被 17/12 的钓棚小值覆盖。
+func TestMarineCatchDepthSnapshotUsesMeasuredDepth(t *testing.T) {
+	for _, armed := range []bool{true, false} {
+		name := "normal"
+		if armed {
+			name = "armed"
+		}
+		t.Run(name, func(t *testing.T) {
+			srv, db := newDetachTestServer(t)
+			if err := db.Migrate(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { stopFishingRecoveryTimers(srv) })
+			setWeatherTestTunable(t, srv, "bait_first_roll_enabled", "1")
+			sess := registerBiteTestSession(t, srv, 731, nil)
+			st := srv.stateFor(sess.Userid)
+
+			st.mu.Lock()
+			st.RigType = 58
+			st.CastActive, st.InWater = true, true
+			st.CastTs = time.Now().Add(-20 * time.Second)
+			st.Loc, st.Bait = "level_900_rules", "rule_worm"
+			st.DepthCM, st.LureDepthCM = 300, 19500
+			st.BaitFirstGeneration, st.BaitFirstSpecies = st.castGeneration, "c.roach"
+			if armed {
+				st.Armed = &RolledFish{
+					FishGUID: newFishGUID(), Species: "atl_cod",
+					Grade: 3, WeightG: 20000, LengthM: .8,
+				}
+			}
+			ticket := fishingTimerTicket{st.castGeneration, st.biteTicket}
+			st.mu.Unlock()
+
+			srv.onRodBiteTimerTicket(sess.Userid, st, ticket)
+			st.mu.Lock()
+			pending := st.Pending
+			st.mu.Unlock()
+			if pending == nil {
+				t.Fatal("咬钩未生成 pending 鱼")
+			}
+			if pending.DepthCM != 19500 {
+				t.Fatalf("咬钩快照深度 = %d，期望 19500", pending.DepthCM)
+			}
+		})
 	}
 }
